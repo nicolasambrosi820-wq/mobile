@@ -14,9 +14,19 @@ concurrency:
 
 jobs:
   ipa:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: |
+          x=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$x" ]; then sudo xcode-select -s "$x"; fi
+          xcodebuild -version
 
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -64,6 +74,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete ipad-latest --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
-          gh release create ipad-latest dist/Monochrome-iPad-unsigned.ipa -R "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --prerelease --title "Monochrome iPad (build ${{ github.run_number }})" --notes "Build iPad non firmata."
+          tag="ipad-${{ github.run_number }}"
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Monochrome iPad (build ${{ github.run_number }})" --notes "Build iPad non firmata." || true
+          gh release upload "$tag" dist/Monochrome-iPad-unsigned.ipa -R "$GITHUB_REPOSITORY" --clobber
