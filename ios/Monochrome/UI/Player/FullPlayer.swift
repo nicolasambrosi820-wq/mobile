@@ -97,11 +97,17 @@ struct FullPlayer: View {
                     }
                     .padding(.top, geo.safeAreaInsets.top)
                     .padding(.bottom, max(geo.safeAreaInsets.bottom - 8, 8))
-                    FloatingArt(track: track, swipe: swipe, ns: ns, compact: router.panel != .art)
+                    .opacity(isWide(geo) ? 0 : 1)
+                    .allowsHitTesting(!isWide(geo))
+                    if isWide(geo) {
+                        WidePlayer(track: track, safe: geo.safeAreaInsets)
+                    } else {
+                        FloatingArt(track: track, swipe: swipe, ns: ns, compact: router.panel != .art)
+                    }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: dragY > 0 ? 28 : 0, style: .continuous))
                 .offset(y: dragY)
-                .gesture(dragGesture, including: router.panel == .art ? .all : .subviews)
+                .gesture(dragGesture, including: !isWide(geo) && router.panel == .art ? .all : .subviews)
                 .ignoresSafeArea()
             }
             .onChange(of: player.playWhenReady, initial: true) { _, on in
@@ -110,6 +116,10 @@ struct FullPlayer: View {
             .onChange(of: track.id) { _, id in swipe.trackChanged(id) }
             .environment(\.artScale, artScale)
         }
+    }
+
+    private func isWide(_ geo: GeometryProxy) -> Bool {
+        geo.size.width >= 900 && geo.size.width > geo.size.height
     }
 
     private func switchPanel(_ p: PlayerPanel) {
@@ -506,5 +516,77 @@ struct Spinner: View {
             .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
             .rotationEffect(.degrees(spin ? 360 : 0))
             .onAppear { withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { spin = true } }
+    }
+}
+
+
+/// iPad landscape: artwork and controls on the left, lyrics or queue always visible on the right.
+private struct WidePlayer: View {
+    let track: Track
+    let safe: EdgeInsets
+    @Environment(PlayerEngine.self) private var player
+    @Environment(DeviceConnect.self) private var devices
+    @Environment(Router.self) private var router
+    @Environment(\.artScale) private var scale
+    @Namespace private var wideNs
+
+    private var showQueue: Bool { router.panel == .queue }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TopBar(track: track)
+            HStack(alignment: .top, spacing: 32) {
+                VStack(spacing: 0) {
+                    GeometryReader { g in
+                        let side = max(0, min(g.size.width - 32, g.size.height - 8)) * scale
+                        Artwork(url: track.artwork, radius: Appearance.shared.squareCovers ? 0 : 12, pixels: 1200)
+                            .id(track.id)
+                            .transition(.opacity.animation(.easeInOut(duration: 0.3)))
+                            .frame(width: side, height: side)
+                            .clipShape(ThemeLook.coverShape(circle: false, radius: Appearance.shared.squareCovers ? 0 : 12))
+                            .themedShadow(color: .black.opacity(0.45), radius: 28, y: 14)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    TitleRow(track: track, ns: wideNs)
+                    if let remote = devices.remote {
+                        RemoteCard(remote: remote)
+                    } else {
+                        SeekBar()
+                    }
+                    Controls()
+                    HStack {
+                        ToggleIcon(icon: "quote.bubble", active: !showQueue) { select(.lyrics) }
+                        Spacer()
+                        PlaybackQuickControls()
+                        Spacer()
+                        HStack(spacing: 0) {
+                            DevicesButton()
+                            ToggleIcon(icon: "list.bullet", active: showQueue) { select(.queue) }
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 8)
+                }
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
+
+                ZStack {
+                    if showQueue {
+                        QueuePanel().transition(.opacity)
+                    } else {
+                        LyricsPanel(track: track).transition(.opacity)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(.easeOut(duration: 0.2), value: showQueue)
+            }
+            .padding(.horizontal, 24)
+        }
+        .padding(.top, safe.top)
+        .padding(.bottom, max(safe.bottom - 8, 8))
+    }
+
+    private func select(_ p: PlayerPanel) {
+        withAnimation(.spring(ratio: 0.86, stiffness: 340)) { router.panel = p }
     }
 }

@@ -1,0 +1,69 @@
+name: iPad build
+
+on:
+  push:
+    branches: [ipad]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ipad-build
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build core
+        run: core/build-ios.sh
+
+      - name: Archive
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodegen generate
+          xcodebuild archive \
+            -project Monochrome.xcodeproj \
+            -scheme Monochrome \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Monochrome.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            MARKETING_VERSION="0.2.17" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" 2>&1 | tee "$RUNNER_TEMP/build.log" | grep -E "error:|warning: .*FullPlayer|ARCHIVE" || true
+          test -d "$RUNNER_TEMP/Monochrome.xcarchive/Products/Applications/Monochrome.app"
+
+      - name: Errors
+        if: failure()
+        run: grep -E "error:" "$RUNNER_TEMP/build.log" | head -50 || true
+
+      - name: Package IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" dist
+          cp -R "$RUNNER_TEMP/Monochrome.xcarchive/Products/Applications/Monochrome.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/dist/Monochrome-iPad-unsigned.ipa" Payload)
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ipad-latest --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
+          gh release create ipad-latest dist/Monochrome-iPad-unsigned.ipa -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title "Monochrome iPad (build ${{ github.run_number }})" --notes "Build iPad non firmata."

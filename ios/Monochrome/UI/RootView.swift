@@ -103,6 +103,7 @@ private struct GlassRoot: View {
                     }
                 }
             }
+            .tabViewStyle(.sidebarAdaptable)
             .tabBarMinimizeBehavior(.onScrollDown)
             .tabViewBottomAccessory(isEnabled: shown) { AccessoryPlayer() }
             .environment(\.glassChrome, true)
