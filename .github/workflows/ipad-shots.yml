@@ -1,0 +1,74 @@
+name: iPad screenshots
+
+on:
+  push:
+    branches: [ipad-shots]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ipad-shots
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: |
+          x=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$x" ]; then sudo xcode-select -s "$x"; fi
+          xcodebuild -version
+          xcrun simctl list devices available | grep -i ipad || true
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build core
+        run: core/build-ios.sh
+
+      - name: Run iPad tour
+        working-directory: ios
+        run: |
+          xcodegen generate
+          udid=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          c=[(r,x) for r,l in d.items() if 'iOS' in r for x in l if 'iPad Pro' in x['name'] and '13' in x['name']] or [(r,x) for r,l in d.items() if 'iOS' in r for x in l if 'iPad' in x['name']]
+          c.sort(key=lambda t:t[0]); print(c[-1][1]['udid'])")
+          echo "Simulator: $udid"
+          xcrun simctl boot "$udid" || true
+          mkdir -p "$RUNNER_TEMP/shots"
+          TEST_RUNNER_SHOT_DIR="$RUNNER_TEMP/shots" xcodebuild test \
+            -project Monochrome.xcodeproj -scheme Monochrome \
+            -destination "id=$udid" \
+            -only-testing:MonochromeUITests/IPadTourTests \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40 || true
+          ls -la "$RUNNER_TEMP/shots"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/shots"
+          ls *.png
+          tag="shots-${{ github.run_number }}-${{ matrix.os }}"
+          gh release create "$tag" *.png -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Screenshot iPad (${{ matrix.os }})" --notes "Screenshot dal simulatore iPad."

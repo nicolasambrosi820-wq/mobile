@@ -175,6 +175,7 @@ struct AccessoryPlayer: View {
             .contentShape(Rectangle())
             .offset(x: drag * 0.2)
             .onTapGesture { expand() }
+            .accessibilityIdentifier("accessoryPlayer")
             .gesture(
                 DragGesture(minimumDistance: 12)
                     .onChanged { drag = $0.translation.width }
