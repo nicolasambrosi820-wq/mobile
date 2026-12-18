@@ -65,6 +65,8 @@ final class Router {
     var playerExpanded = false
     /// Bump to close the full player with its slide-down animation.
     var dismissPlayerToken = 0
+    /// Song shown in the 3D record "Song info" screen.
+    var songInfo: Track?
     var panel: PlayerPanel = .art
     var toast: String?
     var trackMenu: Track?

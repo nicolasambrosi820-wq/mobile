@@ -207,16 +207,12 @@ private struct AlbumHeader: View {
     var body: some View {
         let album = page.album
         VStack(spacing: 0) {
-            GeometryReader { g in
-                let side = g.size.width * 0.68
-                Artwork(url: album.artwork, radius: 8, pixels: 900)
-                    .frame(width: side, height: side)
-                    .themedShadow(color: accent.opacity(0.45), radius: 24, y: 8)
-                    .pullGrow(rest: top + 64)
-                    .frame(maxWidth: .infinity)
-            }
-            .aspectRatio(1 / 0.68, contentMode: .fit)
-            .padding(.bottom, 24)
+            Turntable(page: page, accent: accent)
+                .padding(.horizontal, -24)
+                .padding(.bottom, 8)
+            Text("Drag the tonearm onto the record to pick a song · tap the sleeve to flip it")
+                .mono(.bodySmall).foregroundStyle(Mono.faint).multilineTextAlignment(.center)
+                .padding(.bottom, 16)
             Text(album.title).mono(.headlineMedium).foregroundStyle(Mono.text).multilineTextAlignment(.center).lineLimit(3)
             HStack(spacing: 0) {
                 ForEach(Array(album.artists.enumerated()), id: \.offset) { i, a in
@@ -282,7 +278,7 @@ private struct ArtistContent: View {
         let following = library.isFollowing(artist.id)
         DetailScaffold(title: artist.name, tint: accent, threshold: 320) {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ParallaxHero(url: page.banner ?? artist.avatar, name: artist.name)
+                ArtistDepthHero(url: page.banner ?? artist.avatar, name: artist.name, accent: accent)
                 DetailActions(tracks: page.topTracks, from: artist.name, leading: AnyView(HStack(spacing: 4) {
                     PillButton(title: following ? String(localized: "Following") : String(localized: "Follow"), icon: following ? "checkmark" : nil) { library.toggleArtist(artist) }
                     RadioMixButtons(kind: .artist, id: artist.id, title: artist.name, mix: MixIds.artist(artist.id))
@@ -293,7 +289,7 @@ private struct ArtistContent: View {
                 ArtistAbout(artist: artist)
                 PopularTracks(page: page)
                 InLibrarySection(artist: artist)
-                AlbumSection(title: String(localized: "Albums"), albums: page.albums)
+                JukeboxShelf(title: String(localized: "Albums"), albums: page.albums)
                 AlbumSection(title: String(localized: "Singles & EPs"), albums: page.singles)
                 AlbumSection(title: String(localized: "Compilations"), albums: page.compilations)
                 SimilarArtistsSection(artist: artist)

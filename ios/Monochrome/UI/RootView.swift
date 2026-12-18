@@ -126,6 +126,9 @@ private struct GlassRoot: View {
                 .padding(.bottom, router.playerExpanded && shown ? 140 : (shown ? 120 : 64))
                 .zIndex(3)
         }
+        .fullScreenCover(isPresented: Binding(get: { router.songInfo != nil }, set: { if !$0 { router.songInfo = nil } })) {
+            if let t = router.songInfo { VinylInfoView(track: t) }
+        }
         .overlay(alignment: .top) { UpdateBanner().padding(.top, 4) }
         .task { await UpdateChecker.shared.check() }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -162,15 +165,17 @@ struct TabStack: View {
     let tab: Tab
     @Environment(Router.self) private var router
     @Environment(\.glassChrome) private var glass
+    @Namespace private var zoom
 
     var body: some View {
         NavigationStack(path: router.path(tab)) {
             root
                 .bottomBarInset()
                 .navigationDestination(for: Route.self) { route in
-                    destination(route).bottomBarInset()
+                    destination(route).bottomBarInset().zoomDestination(route)
                 }
         }
+        .environment(\.zoomNamespace, zoom)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if glass { BottomOverlays() }
         }

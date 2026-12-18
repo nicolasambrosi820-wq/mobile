@@ -2660,3 +2660,6 @@
 "Turn Loudness off, or listen at full volume where it does nothing." = "Disattiva il Loudness, oppure ascolta al volume massimo, dove non interviene.";
 "iOS converts everything to %@ for this output. It isn't the app: use a USB DAC or headphones that accept %@ to avoid it." = "iOS converte tutto a %@ per questa uscita. Non dipende dall'app: per evitarlo usa un DAC USB o cuffie che accettano %@.";
 "Pull the record out · turn the sleeve · tap it to read the credits" = "Sfila il disco · gira la copertina · toccala per i crediti";
+"Drag the tonearm onto the record to pick a song · tap the sleeve to flip it" = "Trascina il braccio sul disco per scegliere il brano · tocca la copertina per girarla";
+"Song info & credits" = "Info brano e crediti";
+"Browse" = "Sfoglia";

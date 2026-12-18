@@ -67,7 +67,6 @@ struct FullPlayer: View {
     @State private var artScale: CGFloat = 1
     @State private var height: CGFloat = 1000
     @State private var closing = false
-    @State private var vinyl = false
 
     private var progress: CGFloat { min(max(dragY / max(height, 1), 0), 1) }
 
@@ -96,7 +95,6 @@ struct FullPlayer: View {
                                         if router.panel != .art { router.panel = .art }
                                     }
                                 }
-                                ToggleIcon(icon: "opticaldisc", active: false) { vinyl = true }
                             }
                             Spacer()
                             Spacer()
@@ -137,7 +135,6 @@ struct FullPlayer: View {
             }
             .onChange(of: track.id) { _, id in swipe.trackChanged(id) }
             .onChange(of: router.dismissPlayerToken) { dismiss() }
-            .fullScreenCover(isPresented: $vinyl) { VinylInfoView(track: track) }
             .environment(\.artScale, artScale)
         }
     }
@@ -380,6 +377,9 @@ private struct TitleRow: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 MarqueeText(text: track.title, style: .headlineSmall)
+                    .id(track.id)
+                    .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .move(edge: .leading).combined(with: .opacity)))
+                    .animation(.spring(ratio: 0.85, stiffness: 220), value: track.id)
                     .matchedGeometryEffect(id: "title", in: ns)
                 Button {
                     if let a = track.artists.first(where: { !$0.id.isEmpty }) { router.open(.artist(a.id)) }
@@ -535,11 +535,11 @@ private struct PlayButton: View {
         Button { Haptics.tap(); player.toggle() } label: {
             ZStack {
                 Color.clear.glassPlay()
-                Spinner(color: .black.opacity(0.25), lineWidth: 3)
+                Spinner(color: .white.opacity(0.35), lineWidth: 3)
                     .frame(width: 70, height: 70)
                     .opacity(player.buffering && player.playWhenReady ? 1 : 0)
                     .animation(.easeInOut(duration: 0.25), value: player.buffering && player.playWhenReady)
-                PlayPauseIcon(playing: playing, color: .black, size: 38)
+                PlayPauseIcon(playing: playing, color: .white, size: 36)
             }
             .frame(width: 80, height: 80)
         }
@@ -579,7 +579,6 @@ private struct WidePlayer: View {
     @Environment(Router.self) private var router
     @Environment(\.artScale) private var scale
     @Namespace private var wideNs
-    @State private var vinyl = false
 
     private var showQueue: Bool { router.panel == .queue }
 
@@ -614,7 +613,6 @@ private struct WidePlayer: View {
                             ToggleIcon(icon: "chart.bar.xaxis", active: HiFiSettings.shared.spectrumInPlayer) {
                                 withAnimation(.spring(ratio: 0.86, stiffness: 340)) { HiFiSettings.shared.spectrumInPlayer.toggle() }
                             }
-                            ToggleIcon(icon: "opticaldisc", active: false) { vinyl = true }
                         }
                         Spacer()
                         Spacer()
@@ -643,7 +641,6 @@ private struct WidePlayer: View {
         }
         .padding(.top, safe.top)
         .padding(.bottom, max(safe.bottom - 8, 8))
-        .fullScreenCover(isPresented: $vinyl) { VinylInfoView(track: track) }
     }
 
     private func select(_ p: PlayerPanel) {

@@ -107,18 +107,18 @@ extension View {
     /// Coloured "liquid glass" disc (play buttons on albums, playlists, artists).
     @ViewBuilder func glassTinted(_ color: Color) -> some View {
         if #available(iOS 26, *), ThemeLook.blur {
-            glassEffect(.regular.tint(color.opacity(0.9)).interactive(), in: .circle)
+            glassEffect(.clear.tint(color.opacity(0.35)).interactive(), in: .circle)
         } else {
-            background(color, in: Circle())
+            background(.ultraThinMaterial, in: Circle())
         }
     }
 
     /// White "liquid glass" disc for the main play button.
     @ViewBuilder func glassPlay() -> some View {
         if #available(iOS 26, *), ThemeLook.blur {
-            glassEffect(.regular.tint(.white.opacity(0.92)).interactive(), in: .circle)
+            glassEffect(.clear.interactive(), in: .circle)
         } else {
-            background(Color.white, in: Circle())
+            background(.ultraThinMaterial, in: Circle())
         }
     }
 }

@@ -7,8 +7,8 @@ struct PressStyle: ButtonStyle {
         configuration.label
             .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed ? scale : 1)
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .animation(.spring(ratio: 0.7, stiffness: 600), value: configuration.isPressed)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(configuration.isPressed ? .spring(ratio: 0.8, stiffness: 900) : .spring(ratio: 0.55, stiffness: 380), value: configuration.isPressed)
     }
 }
 
@@ -233,6 +233,7 @@ struct AlbumCard: View {
         Button { router.open(.album(album.id)) } label: {
             MediaCard(artwork: album.artwork, title: album.title, subtitle: subtitle, width: width)
         }
+        .zoomSource(.album(album.id))
         .buttonStyle(PressStyle())
     }
 
@@ -252,6 +253,7 @@ struct ArtistCard: View {
         Button { router.open(.artist(artist.id)) } label: {
             MediaCard(artwork: artist.avatar, title: artist.name, subtitle: String(localized: "Artist"), circle: true, width: width)
         }
+        .zoomSource(.artist(artist.id))
         .buttonStyle(PressStyle())
     }
 }
@@ -365,11 +367,56 @@ struct PlayCircle: View {
         Button { Haptics.tap(); action() } label: {
             ZStack {
                 Color.clear.glassTinted(color)
-                PlayPauseIcon(playing: playing, color: color.contrasting, size: size * 0.5)
+                PlayPauseIcon(playing: playing, color: .white, size: size * 0.46)
             }
             .frame(width: size, height: size)
             .themeGlow(color)
         }
         .buttonStyle(PressStyle(scale: 0.9))
     }
+}
+
+
+// MARK: - Zoom transitions (iOS 18+): the tapped cover grows into the page it opens.
+
+private struct ZoomNamespaceKey: EnvironmentKey {
+    static let defaultValue: Namespace.ID? = nil
+}
+
+extension EnvironmentValues {
+    var zoomNamespace: Namespace.ID? {
+        get { self[ZoomNamespaceKey.self] }
+        set { self[ZoomNamespaceKey.self] = newValue }
+    }
+}
+
+private struct ZoomSource: ViewModifier {
+    let route: Route
+    @Environment(\.zoomNamespace) private var ns
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *), let ns {
+            content.matchedTransitionSource(id: route, in: ns) { $0.clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)) }
+        } else {
+            content
+        }
+    }
+}
+
+private struct ZoomDestination: ViewModifier {
+    let route: Route
+    @Environment(\.zoomNamespace) private var ns
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *), let ns {
+            content.navigationTransition(.zoom(sourceID: route, in: ns))
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func zoomSource(_ route: Route) -> some View { modifier(ZoomSource(route: route)) }
+    func zoomDestination(_ route: Route) -> some View { modifier(ZoomDestination(route: route)) }
 }

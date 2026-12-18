@@ -32,6 +32,15 @@ struct SearchScreen: View {
 
     private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    private var stateKey: Int {
+        switch state {
+        case .idle: 0
+        case .loading: 1
+        case .failed: 2
+        case .ready: 3
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
@@ -57,6 +66,8 @@ struct SearchScreen: View {
             .padding(.horizontal, 16)
             .padding(.top, 16)
             content
+                .animation(.spring(ratio: 0.9, stiffness: 260), value: stateKey)
+                .animation(.spring(ratio: 0.9, stiffness: 260), value: filter)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .simultaneousGesture(TapGesture().onEnded { focused = false })
@@ -70,7 +81,7 @@ struct SearchScreen: View {
                 return
             }
             guard SearchLink(q) == nil else { return }
-            try? await Task.sleep(for: .milliseconds(320))
+            try? await Task.sleep(for: .milliseconds(220))
             guard !Task.isCancelled else { return }
             if case .ready = state {} else { state = .loading }
             do {
@@ -148,10 +159,8 @@ struct SearchScreen: View {
     @ViewBuilder private var content: some View {
         switch state {
         case .idle:
-            VStack(spacing: 0) {
-                PodcastsEntry().padding(.horizontal, 16).padding(.top, 16)
-                RecentSearches(pick: { query = $0 })
-            }
+            SearchHome(pick: { query = $0; focused = false })
+                .transition(.opacity)
         case .loading:
             LoadingState().frame(maxHeight: .infinity, alignment: .top).padding(.top, 40)
         case let .failed(message):
@@ -164,50 +173,111 @@ struct SearchScreen: View {
             } else {
                 SearchResultsList(query: trimmed, results: r, playlists: playlists, filter: filter) { library.recordSearch(query) }
                     .trackSelectable("search")
+                    .transition(.opacity.combined(with: .offset(y: 12)))
             }
         }
     }
 }
 
-private struct RecentSearches: View {
+/// What the search tab shows before you type: recent searches and colourful tiles to browse.
+private struct SearchHome: View {
     let pick: (String) -> Void
     @Environment(LibraryStore.self) private var library
 
+    private static let tiles: [(String, String, Color)] = [
+        ("Pop", "sparkles", Color(red: 0.93, green: 0.27, blue: 0.53)),
+        ("Hip Hop", "music.mic", Color(red: 0.95, green: 0.52, blue: 0.16)),
+        ("Rock", "guitars.fill", Color(red: 0.80, green: 0.16, blue: 0.19)),
+        ("Elettronica", "waveform", Color(red: 0.31, green: 0.36, blue: 0.95)),
+        ("Italiana", "heart.fill", Color(red: 0.12, green: 0.62, blue: 0.40)),
+        ("Anni '80", "cassette", Color(red: 0.72, green: 0.29, blue: 0.86)),
+        ("Jazz", "music.quarternote.3", Color(red: 0.71, green: 0.53, blue: 0.24)),
+        ("Chill", "leaf.fill", Color(red: 0.18, green: 0.65, blue: 0.70)),
+        ("Allenamento", "figure.run", Color(red: 0.92, green: 0.36, blue: 0.22)),
+        ("Classica", "pianokeys", Color(red: 0.45, green: 0.45, blue: 0.52)),
+        ("R&B", "moon.stars.fill", Color(red: 0.55, green: 0.20, blue: 0.60)),
+        ("Metal", "bolt.fill", Color(red: 0.30, green: 0.30, blue: 0.32)),
+    ]
+
     var body: some View {
         let searches = library.state.searches
-        if searches.isEmpty {
-            MessageState(icon: "magnifyingglass", title: String(localized: "Find your music"), message: String(localized: "Search millions of songs in lossless quality."))
-                .frame(maxHeight: .infinity)
-        } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if !searches.isEmpty {
                     HStack {
                         Text("Recent searches").mono(.titleMedium).foregroundStyle(Mono.text)
                         Spacer()
-                        Button("Clear") { withAnimation { library.clearSearches() } }
+                        Button("Clear") { withAnimation(.spring(ratio: 0.9, stiffness: 300)) { library.clearSearches() } }
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(Mono.muted)
                             .frame(height: 40)
-                            .padding(.horizontal, 12)
                     }
-                    .padding(.leading, 20)
-                    .padding(.trailing, 8)
+                    .padding(.horizontal, 20)
                     .padding(.top, 16)
-                    ForEach(searches, id: \.self) { s in
-                        HStack(spacing: 16) {
-                            Image(systemName: "clock.arrow.circlepath").font(.system(size: 17)).foregroundStyle(Mono.faint)
-                            Text(s).mono(.bodyLarge).foregroundStyle(Mono.text).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                            IconButton(icon: "xmark", size: 14, color: Mono.faint, frame: 44) { withAnimation { library.removeSearch(s) } }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(searches.prefix(12), id: \.self) { s in
+                                Button { Haptics.tick(); pick(s) } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "clock.arrow.circlepath").font(.system(size: 12, weight: .semibold))
+                                        Text(s).mono(.labelLarge).lineLimit(1)
+                                    }
+                                    .foregroundStyle(Mono.text)
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 36)
+                                    .glassCapsule(fallback: Mono.raised)
+                                }
+                                .buttonStyle(PressStyle())
+                                .contextMenu {
+                                    Button(role: .destructive) { withAnimation { library.removeSearch(s) } } label: { Label("Remove", systemImage: "xmark") }
+                                }
+                            }
                         }
-                        .padding(.leading, 20)
-                        .padding(.trailing, 4)
-                        .contentShape(Rectangle())
-                        .onTapGesture { pick(s) }
+                        .padding(.horizontal, 16)
+                    }
+                    .scrollClipDisabled()
+                }
+
+                PodcastsEntry().padding(.horizontal, 16).padding(.top, 20)
+
+                Text("Browse").mono(.titleMedium).foregroundStyle(Mono.text)
+                    .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 12)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
+                    ForEach(Array(Self.tiles.enumerated()), id: \.offset) { i, t in
+                        Button { Haptics.tick(); pick(t.0) } label: { BrowseTile(title: t.0, icon: t.1, color: t.2) }
+                            .buttonStyle(PressStyle(scale: 0.95))
+                            .transition(.scale(scale: 0.9).combined(with: .opacity))
                     }
                 }
+                .padding(.horizontal, 16)
+                Color.clear.frame(height: 24)
             }
-            .scrollDismissesKeyboard(.immediately)
         }
+        .scrollDismissesKeyboard(.immediately)
+    }
+}
+
+private struct BrowseTile: View {
+    let title: String
+    let icon: String
+    let color: Color
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            LinearGradient(colors: [color, color.opacity(0.65)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Text(title)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(.white)
+                .padding(14)
+            Image(systemName: icon)
+                .font(.system(size: 44, weight: .bold))
+                .foregroundStyle(.white.opacity(0.85))
+                .rotationEffect(.degrees(18))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .offset(x: 10, y: 8)
+        }
+        .frame(height: 92)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
@@ -423,22 +493,33 @@ private struct TopResultCard: View {
                 case let .track(t): player.play([t], from: String(localized: "Search"))
                 }
             } label: {
-                HStack(spacing: 16) {
-                    Artwork(url: art, radius: 6, circle: circle, pixels: 320).frame(width: 88, height: 88)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(title).mono(.headlineSmall).foregroundStyle(Mono.text).lineLimit(2).multilineTextAlignment(.leading)
-                        Text(sub).mono(.bodyMedium).foregroundStyle(Mono.muted).lineLimit(1)
+                ZStack(alignment: .bottomLeading) {
+                    Artwork(url: art, radius: 0, pixels: 300)
+                        .scaledToFill()
+                        .frame(height: 170)
+                        .blur(radius: 30)
+                        .overlay(LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0.65)], startPoint: .top, endPoint: .bottom))
+                        .clipped()
+                    HStack(alignment: .bottom, spacing: 16) {
+                        Artwork(url: art, radius: 8, circle: circle, pixels: 400)
+                            .frame(width: 120, height: 120)
+                            .shadow(color: .black.opacity(0.5), radius: 16, y: 8)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(sub).mono(.labelMedium).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                            Text(title).mono(.headlineSmall).foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.leading)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: isTrack ? "play.fill" : "arrow.up.right")
+                            .flipsForRightToLeftLayoutDirection(!isTrack)
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 50, height: 50)
+                            .glassCircle(fallback: .white.opacity(0.2))
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: isTrack ? "play.fill" : "arrow.up.right")
-                        .flipsForRightToLeftLayoutDirection(!isTrack)
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Mono.onText)
-                        .frame(width: 44, height: 44)
-                        .background(Mono.text, in: Circle())
+                    .padding(16)
                 }
-                .padding(16)
-                .background(Mono.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .frame(height: 170)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
             .buttonStyle(PressStyle(scale: 0.98))
         }

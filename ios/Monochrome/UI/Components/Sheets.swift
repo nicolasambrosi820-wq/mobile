@@ -228,6 +228,7 @@ struct TrackMenuSheet: View {
                 SheetAction(icon: "dot.radiowaves.left.and.right", label: String(localized: "Start radio")) { act { model.startRadio([track], title: track.title, type: "track") } }
                 SheetAction(icon: "square.stack.3d.down.right", label: String(localized: "Start mix")) { act { router.open(.mix(MixIds.track(track.id))) } }
             }
+            SheetAction(icon: "opticaldisc", label: String(localized: "Song info & credits")) { act { Task { try? await Task.sleep(for: .milliseconds(400)); router.songInfo = track } } }
             if let albumId = track.albumId {
                 SheetAction(icon: "square.stack", label: String(localized: "Go to album")) { act { router.open(.album(albumId)) } }
             }
