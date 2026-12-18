@@ -2700,7 +2700,6 @@
 "File" = "File";
 "Headphones" = "Cuffie";
 "Data rate" = "Dati al secondo";
-"Sample rate" = "Frequenza";
 "Only about %.0f%% of the file's data reaches the headphones." = "Alle cuffie arriva solo circa il %.0f%% dei dati del file.";
 "Over Bluetooth iOS re-encodes the music as AAC at about 256 kbps. iOS doesn't let apps read the exact live value, so the headphone figures are the link's known limit. For true lossless use wired headphones or a USB DAC." = "Via Bluetooth iOS ricomprime la musica in AAC a circa 256 kbps. iOS non permette alle app di leggere il valore esatto in tempo reale, quindi i dati delle cuffie sono il limite noto del collegamento. Per il vero lossless usa cuffie col filo o un DAC USB.";
 "The microphone is in use (call, Siri or dictation), so Bluetooth has switched to voice quality. It goes back to normal when the mic is released." = "Il microfono è in uso (chiamata, Siri o dettatura), quindi il Bluetooth è passato alla qualità voce. Torna normale quando il microfono si libera.";
@@ -2708,4 +2707,3 @@
 "AirPlay sends lossless ALAC at 16-bit / 44.1 kHz." = "AirPlay invia ALAC lossless a 16 bit / 44,1 kHz.";
 "Wired output: the audio arrives digitally, with nothing lost on the way." = "Uscita col filo: l'audio arriva in digitale, senza perdite.";
 "Bluetooth always compresses the audio. For lossless, use wired headphones or a USB DAC." = "Il Bluetooth comprime sempre l'audio. Per il lossless usa cuffie col filo o un DAC USB.";
-"Output" = "Uscita";
