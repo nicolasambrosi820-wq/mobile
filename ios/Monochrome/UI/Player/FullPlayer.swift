@@ -578,11 +578,8 @@ private struct WidePlayer: View {
                 VStack(spacing: 0) {
                     GeometryReader { g in
                         let side = max(0, min(g.size.width - 32, g.size.height - 8)) * scale
-                        Artwork(url: track.artwork, radius: Appearance.shared.squareCovers ? 0 : 12, pixels: 1200)
-                            .id(track.id)
-                            .transition(.opacity.animation(.easeInOut(duration: 0.3)))
+                        PlayerCover(track: track, radius: Appearance.shared.squareCovers ? 0 : 12, compact: false)
                             .frame(width: side, height: side)
-                            .clipShape(ThemeLook.coverShape(circle: false, radius: Appearance.shared.squareCovers ? 0 : 12))
                             .themedShadow(color: .black.opacity(0.45), radius: 28, y: 14)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
