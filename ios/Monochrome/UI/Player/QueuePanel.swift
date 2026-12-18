@@ -41,7 +41,7 @@ struct QueuePanel: View {
                 }
             }
             if player.radioLoading {
-                RadioLoadingLabel().padding(.horizontal, 24).padding(.vertical, 12)
+                RadioLoadingLabel().padding(.horizontal, 28).padding(.vertical, 12)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
             if !hasAuto, player.radio == nil {
@@ -50,7 +50,7 @@ struct QueuePanel: View {
                         Text("Turn on to keep the music going with similar songs when your queue ends.")
                             .mono(.bodyMedium)
                             .foregroundStyle(.white.opacity(0.5))
-                            .padding(.horizontal, 24)
+                            .padding(.horizontal, 28)
                             .padding(.vertical, 4)
                             .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
@@ -128,8 +128,8 @@ struct QueuePanel: View {
                 EmptyView()
             }
         }
-        .padding(.leading, 24)
-        .padding(.trailing, 12)
+        .padding(.leading, 28)
+        .padding(.trailing, 16)
         .padding(.top, 18)
         .padding(.bottom, 6)
         .listRowInsets(EdgeInsets())
@@ -157,8 +157,8 @@ private struct QueueRow: View {
                     .frame(width: 48, height: 48)
             }
         }
-        .padding(.leading, 24)
-        .padding(.trailing, 4)
+        .padding(.leading, 28)
+        .padding(.trailing, 16)
         .padding(.vertical, 6)
         .opacity(MenuStore.shared.hides(track) ? 0.4 : 1)
     }

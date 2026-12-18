@@ -156,10 +156,11 @@ struct LyricsPanel: View {
                     .frame(width: 34, height: 34)
                     .background(.white.opacity(0.12), in: Circle())
                     .contentShape(Circle())
+                    .frame(width: 48, height: 48)
             }
             .accessibilityLabel("Lyrics options")
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 16)
         .padding(.top, 4)
     }
 

@@ -7,20 +7,19 @@ struct QueueActions: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip("plus.circle", String(localized: "Add to playlist")) { router.addToPlaylist = player.queueTracks }
-                chip("heart", String(localized: "Like all"), action: likeAll)
-                chip("arrow.down.circle", String(localized: "Download"), action: download)
-                chip("xmark.circle", String(localized: "Clear")) {
-                    withAnimation { player.clearAll() }
-                    router.showToast(String(localized: "Queue cleared"))
-                }
+        // Four equal buttons that always fit the width, no sideways scrolling.
+        HStack(spacing: 8) {
+            chip("plus", String(localized: "queue.chip.playlist", defaultValue: "Playlist")) { router.addToPlaylist = player.queueTracks }
+            chip("heart", String(localized: "queue.chip.like", defaultValue: "Like all"), action: likeAll)
+            chip("arrow.down", String(localized: "queue.chip.download", defaultValue: "Download"), action: download)
+            chip("xmark", String(localized: "queue.chip.clear", defaultValue: "Clear")) {
+                withAnimation { player.clearAll() }
+                router.showToast(String(localized: "Queue cleared"))
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 12)
-            .padding(.bottom, 4)
         }
+        .padding(.horizontal, 28)
+        .padding(.top, 12)
+        .padding(.bottom, 4)
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
@@ -28,14 +27,15 @@ struct QueueActions: View {
 
     private func chip(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 14, weight: .semibold))
-                Text(label).mono(.labelLarge)
+            VStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 16, weight: .semibold))
+                Text(label).mono(.labelSmall).lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(.white.opacity(0.9))
-            .padding(.horizontal, 14)
-            .frame(height: 34)
-            .background(Capsule().fill(.white.opacity(0.1)))
+            .frame(maxWidth: .infinity)
+            .frame(height: 58)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.1)))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(PressStyle(scale: 0.94))
     }

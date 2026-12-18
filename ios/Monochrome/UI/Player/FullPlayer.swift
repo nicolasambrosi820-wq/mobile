@@ -86,18 +86,15 @@ struct FullPlayer: View {
                             SeekBar()
                         }
                         Controls()
-                        HStack {
-                            HStack(spacing: 0) {
-                                ToggleIcon(icon: "quote.bubble", active: router.panel == .lyrics) { switchPanel(.lyrics) }
-                            }
-                            Spacer()
-                            Spacer()
-                            HStack(spacing: 0) {
-                                DevicesButton()
-                                ToggleIcon(icon: "list.bullet", active: router.panel == .queue) { switchPanel(.queue) }
-                            }
+                        // Three evenly spaced: lyrics under shuffle, output under play, queue under repeat.
+                        HStack(spacing: 0) {
+                            ToggleIcon(icon: "quote.bubble", active: router.panel == .lyrics) { switchPanel(.lyrics) }
+                            Spacer(minLength: 0)
+                            DevicesButton()
+                            Spacer(minLength: 0)
+                            ToggleIcon(icon: "list.bullet", active: router.panel == .queue) { switchPanel(.queue) }
                         }
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                     }
                     .padding(.top, geo.safeAreaInsets.top)
@@ -254,7 +251,7 @@ private struct TopBar: View {
             .disabled(track.albumId == nil)
             IconButton(icon: "ellipsis", size: 20, color: .white, frame: 48, glass: true) { router.trackMenu = track }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 16)
         .padding(.vertical, 4)
     }
 
@@ -352,7 +349,8 @@ private struct CompactHeader: View {
             LikeButton(track: track)
                 .matchedGeometryEffect(id: "like", in: ns)
         }
-        .padding(.horizontal, 24)
+        .padding(.leading, 28)
+        .padding(.trailing, 16)
         .padding(.vertical, 8)
     }
 }

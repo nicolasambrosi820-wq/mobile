@@ -2707,3 +2707,7 @@
 "AirPlay sends lossless ALAC at 16-bit / 44.1 kHz." = "AirPlay invia ALAC lossless a 16 bit / 44,1 kHz.";
 "Wired output: the audio arrives digitally, with nothing lost on the way." = "Uscita col filo: l'audio arriva in digitale, senza perdite.";
 "Bluetooth always compresses the audio. For lossless, use wired headphones or a USB DAC." = "Il Bluetooth comprime sempre l'audio. Per il lossless usa cuffie col filo o un DAC USB.";
+"queue.chip.playlist" = "Playlist";
+"queue.chip.like" = "Mi piace";
+"queue.chip.download" = "Scarica";
+"queue.chip.clear" = "Svuota";
