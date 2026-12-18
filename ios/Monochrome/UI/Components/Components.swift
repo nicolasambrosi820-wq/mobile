@@ -193,9 +193,11 @@ struct MediaCard: View {
     var circle = false
     var width: CGFloat = 150
     @Environment(\.gridCard) private var gridCard
+    @Environment(\.horizontalSizeClass) private var hSize
 
     var body: some View {
-        let width = gridCard ? self.width : (self.width * ThemeLook.cardScale).rounded()
+        let pad: CGFloat = hSize == .regular ? 1.35 : 1
+        let width = gridCard ? self.width : (self.width * ThemeLook.cardScale * pad).rounded()
         VStack(alignment: circle ? .center : .leading, spacing: 0) {
             Artwork(url: artwork, radius: 6, circle: circle, pixels: Int(width * 3))
                 .frame(width: width, height: width)
@@ -217,6 +219,7 @@ struct MediaCard: View {
         }
         .frame(width: width)
         .contentShape(Rectangle())
+        .hoverEffect(.lift)
     }
 }
 
@@ -255,11 +258,12 @@ struct ArtistCard: View {
 
 struct HScroller<Content: View>: View {
     @ViewBuilder let content: Content
+    @Environment(\.horizontalSizeClass) private var hSize
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: ThemeLook.space(14)) { content }
-                .padding(.horizontal, 20)
+            LazyHStack(alignment: .top, spacing: ThemeLook.space(hSize == .regular ? 20 : 14)) { content }
+                .padding(.horizontal, hSize == .regular ? 24 : 20)
         }
         .scrollClipDisabled()
     }

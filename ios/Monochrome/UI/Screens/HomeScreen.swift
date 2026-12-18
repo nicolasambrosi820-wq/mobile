@@ -6,6 +6,7 @@ struct HomeScreen: View {
     @Environment(LibraryStore.self) private var library
     @Environment(HomeFeedStore.self) private var feed
     @Environment(Router.self) private var router
+    @Environment(\.horizontalSizeClass) private var hSize
     @State private var tab = 0
     @State private var genre = ""
     @AppStorage(HomePrefs.songs) private var showSongs = true
@@ -74,11 +75,13 @@ struct HomeScreen: View {
     @ViewBuilder private var homeContent: some View {
         let shortcuts = shortcuts
         if !shortcuts.isEmpty {
+            let per = hSize == .regular ? 3 : 2
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {
-                ForEach(Array(stride(from: 0, to: shortcuts.count, by: 2)), id: \.self) { i in
+                ForEach(Array(stride(from: 0, to: shortcuts.count, by: per)), id: \.self) { i in
                     GridRow {
-                        ShortcutTile(item: shortcuts[i])
-                        if i + 1 < shortcuts.count { ShortcutTile(item: shortcuts[i + 1]) } else { Color.clear.frame(height: 56) }
+                        ForEach(i..<(i + per), id: \.self) { k in
+                            if k < shortcuts.count { ShortcutTile(item: shortcuts[k]) } else { Color.clear.frame(height: 56) }
+                        }
                     }
                 }
             }
@@ -263,6 +266,7 @@ struct SongsShelf: View {
     let failed: String
     let from: String
     @Environment(PlayerEngine.self) private var player
+    @Environment(\.horizontalSizeClass) private var hSize
 
     var body: some View {
         if shelf.pending {
@@ -290,7 +294,7 @@ struct SongsShelf: View {
                         VStack(spacing: 0) {
                             ForEach(col, id: \.self) { i in
                                 TrackRow(track: tracks[i]) { player.play(tracks, start: i, from: from) }
-                                    .frame(width: 320, height: songRowHeight)
+                                    .frame(width: hSize == .regular ? 400 : 320, height: songRowHeight)
                             }
                         }
                         .frame(height: songRowHeight * 4, alignment: .top)

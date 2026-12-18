@@ -19,18 +19,78 @@ struct LibraryScreen: View {
             .padding(.top, 16)
             .padding(.bottom, 4)
             PinnedRow()
-            tabRow
-            TabView(selection: $page) {
-                LikedTracksPage().trackSelectable("library-liked").tag(0)
-                AlbumsPage().tag(1)
-                ArtistsPage().tag(2)
-                PlaylistsPage().tag(3)
-                DownloadsPage().trackSelectable("downloads").tag(4)
+            GeometryReader { g in
+                if g.size.width >= 900 {
+                    HStack(spacing: 0) {
+                        sideList
+                            .frame(width: 260)
+                        Rectangle().fill(Mono.line).frame(width: 1)
+                        Group {
+                            switch page {
+                            case 0: LikedTracksPage().trackSelectable("library-liked")
+                            case 1: AlbumsPage()
+                            case 2: ArtistsPage()
+                            case 3: PlaylistsPage()
+                            default: DownloadsPage().trackSelectable("downloads")
+                            }
+                        }
+                        .id(page)
+                        .transition(.opacity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .animation(.easeOut(duration: 0.18), value: page)
+                } else {
+                    VStack(spacing: 0) {
+                        tabRow
+                        TabView(selection: $page) {
+                            LikedTracksPage().trackSelectable("library-liked").tag(0)
+                            AlbumsPage().tag(1)
+                            ArtistsPage().tag(2)
+                            PlaylistsPage().tag(3)
+                            DownloadsPage().trackSelectable("downloads").tag(4)
+                        }
+                        .tabViewStyle(.page(indexDisplayMode: .never))
+                    }
+                }
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
         }
         .background(Mono.black)
         .hideNavBar()
+    }
+
+    private var libraryIcons: [String] {
+        ["heart", "square.stack", "person.2", "music.note.list", "arrow.down.circle"]
+    }
+
+    /// iPad: sections listed on the left, selected section shown on the right.
+    private var sideList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(libraryTabs.enumerated()), id: \.offset) { i, title in
+                    Button { page = i } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: libraryIcons[i])
+                                .font(.system(size: 17, weight: .medium))
+                                .frame(width: 24)
+                            Text(title).mono(.titleSmall)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(page == i ? Mono.text : Mono.muted)
+                        .padding(.horizontal, 14)
+                        .frame(height: 46)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(page == i ? Mono.raised : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .hoverEffect(.highlight)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 16)
+        }
     }
 
     private var libraryTabs: [LocalizedStringKey] {
@@ -148,12 +208,13 @@ private struct ArtistsPage: View {
 struct AdaptiveCardGrid<Content: View>: View {
     let minWidth: CGFloat
     @ViewBuilder let content: (CGFloat) -> Content
+    @Environment(\.horizontalSizeClass) private var hSize
 
     var body: some View {
         GeometryReader { g in
             let avail = g.size.width - 40
             let gap = ThemeLook.space(14)
-            let min = minWidth * ThemeLook.cardScale
+            let min = minWidth * ThemeLook.cardScale * (hSize == .regular ? 1.3 : 1)
             let count = max(1, Int((avail + gap) / (min + gap)))
             let width = floor((avail - CGFloat(count - 1) * gap) / CGFloat(count))
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(width), spacing: gap, alignment: .top), count: count), alignment: .leading, spacing: ThemeLook.space(16)) {

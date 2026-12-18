@@ -126,6 +126,8 @@ struct AccessoryPlayer: View {
     @Environment(PlayerEngine.self) private var player
     @Environment(DeviceConnect.self) private var devices
     @Environment(Router.self) private var router
+    @Environment(\.horizontalSizeClass) private var hSize
+    @AppStorage("ipad.sideQueue") private var sideQueue = true
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
     @State private var drag: CGFloat = 0
 
@@ -167,6 +169,16 @@ struct AccessoryPlayer: View {
                     }
                     .buttonStyle(PressStyle(scale: 0.86))
                     .disabled(!player.hasNext && devices.remote == nil)
+                }
+                if hSize == .regular {
+                    Button { withAnimation { sideQueue.toggle() } } label: {
+                        Image(systemName: "sidebar.right")
+                            .font(.system(size: 17))
+                            .foregroundStyle(sideQueue ? Mono.text : Mono.muted)
+                            .frame(width: 38, height: 38)
+                    }
+                    .buttonStyle(PressStyle(scale: 0.86))
+                    .accessibilityLabel("Queue")
                 }
             }
             .padding(.leading, inline ? 10 : 8)

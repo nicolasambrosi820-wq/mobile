@@ -92,10 +92,14 @@ private struct GlassRoot: View {
     @Environment(Router.self) private var router
     @Environment(PlayerEngine.self) private var player
     @Environment(DeviceConnect.self) private var devices
+    @AppStorage("ipad.sideQueue") private var sideQueue = true
+    @State private var width: CGFloat = 0
     private var shown: Bool { player.active || devices.remote != nil }
+    private var showSide: Bool { shown && sideQueue && width >= 1100 }
 
     var body: some View {
         ZStack(alignment: .bottom) {
+            HStack(spacing: 0) {
             TabView(selection: Binding(get: { router.tab }, set: { router.select($0) })) {
                 ForEach(Tab.allCases, id: \.self) { tab in
                     SwiftUI.Tab(tab.title, systemImage: tab.selectedIcon, value: tab, role: tab == .search ? .search : nil) {
@@ -107,6 +111,13 @@ private struct GlassRoot: View {
             .tabBarMinimizeBehavior(.onScrollDown)
             .tabViewBottomAccessory(isEnabled: shown) { AccessoryPlayer() }
             .environment(\.glassChrome, true)
+                if showSide {
+                    SideQueue()
+                        .frame(width: 340)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+            .animation(.spring(ratio: 0.9, stiffness: 300), value: showSide)
 
             if router.playerExpanded, shown {
                 FullPlayer()
@@ -121,6 +132,7 @@ private struct GlassRoot: View {
                 .padding(.bottom, router.playerExpanded && shown ? 140 : (shown ? 120 : 64))
                 .zIndex(3)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background(Mono.black)
         .animation(.spring(ratio: 0.86, stiffness: 340), value: shown)
     }
@@ -252,4 +264,33 @@ private struct BottomBarInset: ViewModifier {
 
 extension View {
     func bottomBarInset() -> some View { modifier(BottomBarInset()) }
+}
+
+/// iPad landscape: the queue stays visible on the right while browsing.
+private struct SideQueue: View {
+    @AppStorage("ipad.sideQueue") private var sideQueue = true
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Up next").mono(.titleMedium).foregroundStyle(Mono.text)
+                Spacer()
+                Button { sideQueue = false } label: {
+                    Image(systemName: "sidebar.right")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(Mono.muted)
+                        .frame(width: 40, height: 40)
+                }
+                .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+                .accessibilityLabel("Hide queue")
+            }
+            .padding(.leading, 20)
+            .padding(.trailing, 8)
+            .padding(.top, 12)
+            QueuePanel()
+        }
+        .background(Mono.raised.opacity(0.35))
+        .overlay(alignment: .leading) { Rectangle().fill(Mono.line).frame(width: 1) }
+    }
 }

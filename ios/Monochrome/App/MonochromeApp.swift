@@ -32,5 +32,51 @@ struct MonochromeApp: App {
                 }
                 .onChange(of: phase) { _, p in if p == .active { model.account.refreshIfStale(); model.devices.reconnect() } }
         }
+        .commands { KeyboardCommands(model: model) }
+    }
+}
+
+/// Hardware keyboard shortcuts (iPad with Magic Keyboard / trackpad). Hold ⌘ to see the list.
+private struct KeyboardCommands: Commands {
+    let model: AppModel
+
+    var body: some Commands {
+        CommandMenu("Playback") {
+            Button("Play / Pause") { model.player.toggle() }
+                .keyboardShortcut(.space, modifiers: [])
+            Button("Next") { model.player.next() }
+                .keyboardShortcut(.rightArrow, modifiers: .command)
+            Button("Previous") { model.player.previous() }
+                .keyboardShortcut(.leftArrow, modifiers: .command)
+            Divider()
+            Button("Like current song") {
+                if let t = model.player.currentTrack { model.library.toggleLike(t) }
+            }
+            .keyboardShortcut("l", modifiers: .command)
+            Button("Shuffle") { model.player.toggleShuffle() }
+                .keyboardShortcut("s", modifiers: [.command, .option])
+            Button("Repeat") { model.player.cycleRepeat() }
+                .keyboardShortcut("r", modifiers: [.command, .option])
+            Divider()
+            Button("Show player") {
+                if model.player.active { withAnimation { model.router.playerExpanded.toggle() } }
+            }
+            .keyboardShortcut("p", modifiers: [.command, .shift])
+            Button("Close player") { withAnimation { model.router.playerExpanded = false } }
+                .keyboardShortcut(.escape, modifiers: [])
+        }
+        CommandMenu("Go") {
+            Button("Home") { model.router.tab = .home }
+                .keyboardShortcut("1", modifiers: .command)
+            Button("Search") {
+                model.router.tab = .search
+                model.router.searchFocusToken += 1
+            }
+            .keyboardShortcut("f", modifiers: .command)
+            Button("Library") { model.router.tab = .library }
+                .keyboardShortcut("2", modifiers: .command)
+            Button("Back") { model.router.back() }
+                .keyboardShortcut("[", modifiers: .command)
+        }
     }
 }
