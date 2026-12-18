@@ -5,27 +5,30 @@ import SwiftUI
 /// where the sound is going ("AirPlay" on the phone's own speaker). Tapping opens iOS's picker.
 struct AirPlayButton: View {
     private let monitor = OutputMonitor.shared
+    @State private var picker = RoutePickerHolder()
 
     var body: some View {
         let _ = monitor.tick
         let route = AVAudioSession.sharedInstance().currentRoute.outputs.first
         let builtIn = route.map { $0.portType == .builtInSpeaker || $0.portType == .builtInReceiver } ?? true
         let label = builtIn ? "AirPlay" : (route?.portName ?? "AirPlay")
-        HStack(spacing: 8) {
-            Image(systemName: icon(route?.portType))
-                .font(.system(size: 19, weight: .medium))
-            Text(label)
-                .font(.system(size: 17, weight: .medium))
-                .lineLimit(1)
+        Button { Haptics.tick(); picker.present() } label: {
+            HStack(spacing: 8) {
+                Image(systemName: icon(route?.portType))
+                    .font(.system(size: 19, weight: .medium))
+                Text(label)
+                    .font(.system(size: 17, weight: .medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(builtIn ? .white.opacity(0.6) : .white)
+            .frame(height: 46)
+            .padding(.horizontal, 8)
+            .contentShape(Rectangle())
         }
-        .foregroundStyle(builtIn ? .white.opacity(0.6) : .white)
-        .frame(height: 46)
-        .padding(.horizontal, 8)
-        // The real system button sits on top, invisible, so the whole label opens the picker.
-        .overlay { RoutePicker().opacity(0.02) }
-        .accessibilityElement(children: .ignore)
+        .buttonStyle(PressStyle(scale: 0.94))
+        // The system picker lives here, out of sight; the button above taps it for us.
+        .background { RoutePicker(holder: picker).frame(width: 1, height: 1).opacity(0.02) }
         .accessibilityLabel(String(localized: "Audio output: \(label)"))
-        .accessibilityAddTraits(.isButton)
     }
 
     private func icon(_ type: AVAudioSession.Port?) -> String {
@@ -38,14 +41,29 @@ struct AirPlayButton: View {
     }
 }
 
+@MainActor
+final class RoutePickerHolder {
+    weak var view: AVRoutePickerView?
+
+    /// Opens iOS's AirPlay / output picker by pressing the picker's own button.
+    func present() {
+        guard let view else { return }
+        for case let button as UIButton in view.subviews {
+            button.sendActions(for: .touchUpInside)
+            return
+        }
+    }
+}
+
 private struct RoutePicker: UIViewRepresentable {
+    let holder: RoutePickerHolder
+
     func makeUIView(context: Context) -> AVRoutePickerView {
         let v = AVRoutePickerView()
         v.prioritizesVideoDevices = false
-        v.tintColor = .white
-        v.activeTintColor = .white
+        holder.view = v
         return v
     }
 
-    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) { holder.view = uiView }
 }

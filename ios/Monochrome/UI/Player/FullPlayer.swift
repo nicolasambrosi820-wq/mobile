@@ -122,7 +122,7 @@ struct FullPlayer: View {
                     withAnimation(.spring(ratio: 0.88, stiffness: 260)) { dragY = 0 }
                 }
                 .onChange(of: geo.size.height) { _, h in height = h + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom }
-                .simultaneousGesture(dragGesture, including: !isWide(geo) && router.panel == .art ? .all : .subviews)
+                .gesture(dragGesture, including: !isWide(geo) && router.panel == .art ? .all : .subviews)
                 .ignoresSafeArea()
             }
             .onChange(of: player.playWhenReady, initial: true) { _, on in
@@ -160,7 +160,7 @@ struct FullPlayer: View {
     }
 
     private func switchPanel(_ p: PlayerPanel) {
-        withAnimation(.spring(ratio: 0.86, stiffness: 340)) {
+        withAnimation(.spring(duration: 0.42, bounce: 0)) {
             router.panel = router.panel == p ? .art : p
         }
     }
@@ -180,10 +180,7 @@ struct FullPlayer: View {
                     }
                     TitleRow(track: track, ns: ns)
                 }
-                .transition(.asymmetric(
-                    insertion: .opacity.animation(.easeOut(duration: 0.26).delay(0.07)).combined(with: .scale(scale: 0.97).animation(.easeOut(duration: 0.32))),
-                    removal: .opacity.animation(.easeOut(duration: 0.11)).combined(with: .offset(y: 30).animation(.easeIn(duration: 0.18)))
-                ))
+                .transition(panelTransition)
             case .lyrics:
                 VStack(spacing: 0) {
                     CompactHeader(track: track, ns: ns, trailing: AnyView(Color.clear.frame(width: 40, height: 40)))
@@ -208,10 +205,11 @@ struct FullPlayer: View {
         }
     }
 
+    /// Plain cross-fade: the cover glides between big and small on its own, the rest just fades.
     private var panelTransition: AnyTransition {
         .asymmetric(
-            insertion: .opacity.animation(.easeOut(duration: 0.26).delay(0.07)).combined(with: .offset(y: 44).animation(.spring(ratio: 0.9, stiffness: 300))),
-            removal: .opacity.animation(.easeOut(duration: 0.11)).combined(with: .scale(scale: 0.98).animation(.easeIn(duration: 0.18)))
+            insertion: .opacity.animation(.easeOut(duration: 0.22).delay(0.08)),
+            removal: .opacity.animation(.easeIn(duration: 0.12))
         )
     }
 
@@ -390,8 +388,7 @@ private struct CompactHeader: View {
         .padding(.leading, 10)
         .padding(.trailing, 8)
         .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white.opacity(0.09)))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.white.opacity(0.07)))
         .padding(.horizontal, 20)
         .padding(.vertical, 6)
     }
@@ -522,19 +519,19 @@ private struct Controls: View {
                 ToggleIcon(icon: "shuffle", active: player.shuffle) { player.toggleShuffle() }
                 Spacer()
                 Button { Haptics.tick(); player.previous() } label: {
-                    Image(systemName: "backward.fill").font(.system(size: 24)).foregroundStyle(.white)
+                    Image(systemName: "backward.fill").font(.system(size: 30)).foregroundStyle(.white)
                         .frame(width: 60, height: 60)
-                        .glassCircle(fallback: .white.opacity(0.12))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle(scale: 0.86))
                 Spacer()
                 PlayButton()
                 Spacer()
                 Button { Haptics.tick(); player.next() } label: {
-                    Image(systemName: "forward.fill").font(.system(size: 24))
+                    Image(systemName: "forward.fill").font(.system(size: 30))
                         .foregroundStyle(.white.opacity(player.hasNext || devices.remote != nil ? 1 : 0.3))
                         .frame(width: 60, height: 60)
-                        .glassCircle(fallback: .white.opacity(0.12))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle(scale: 0.86))
                 .disabled(!player.hasNext && devices.remote == nil)

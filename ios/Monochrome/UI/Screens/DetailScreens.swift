@@ -91,11 +91,44 @@ private struct Pending<Content: View>: View {
     }
 }
 
+/// Albums kept in memory and fetched ahead of time (for the ones on the Home screen),
+/// so tapping one opens it straight away instead of showing a spinner.
+@MainActor
+enum AlbumPages {
+    private static var cache: [String: AlbumPage] = [:]
+    private static var inflight: [String: Task<AlbumPage, Error>] = [:]
+
+    static func cached(_ id: String) -> AlbumPage? { cache[id] }
+
+    static func load(_ id: String, data: MonoData) async throws -> AlbumPage {
+        if let p = cache[id] { return p }
+        if let t = inflight[id] { return try await t.value }
+        let t = Task { try await data.album(id) }
+        inflight[id] = t
+        defer { inflight[id] = nil }
+        let page = try await t.value
+        if cache.count > 60 { cache.removeAll() }
+        cache[id] = page
+        return page
+    }
+
+    static func prefetch(_ ids: [String], data: MonoData) {
+        for id in ids where cache[id] == nil && inflight[id] == nil {
+            Task { _ = try? await load(id, data: data) }
+        }
+    }
+}
+
 struct AlbumScreen: View {
     let id: String
     @Environment(AppModel.self) private var model
-    @State private var state: Loadable<AlbumPage> = .loading
+    @State private var state: Loadable<AlbumPage>
     @State private var attempt = 0
+
+    init(id: String) {
+        self.id = id
+        _state = State(initialValue: AlbumPages.cached(id).map { .ready($0) } ?? .loading)
+    }
 
     var body: some View {
         Group {
@@ -109,9 +142,10 @@ struct AlbumScreen: View {
         .hideNavBar()
         .task(id: attempt) {
             if case .ready = state { return }
+            if let page = AlbumPages.cached(id) { state = .ready(page); return }
             state = .loading
             if model.downloads.offline, let page = model.downloads.offlineAlbum(id) { state = .ready(page); return }
-            do { state = .ready(try await model.data.album(id)) } catch { state = model.downloads.offlineAlbum(id).map { .ready($0) } ?? .failed(String(localized: "Couldn't load this album")) }
+            do { state = .ready(try await AlbumPages.load(id, data: model.data)) } catch { state = model.downloads.offlineAlbum(id).map { .ready($0) } ?? .failed(String(localized: "Couldn't load this album")) }
         }
     }
 }

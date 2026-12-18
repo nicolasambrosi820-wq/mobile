@@ -3,6 +3,7 @@ import SwiftUI
 private let songRowHeight: CGFloat = 62
 
 struct HomeScreen: View {
+    @Environment(AppModel.self) private var model
     @Environment(LibraryStore.self) private var library
     @Environment(HomeFeedStore.self) private var feed
     @Environment(Router.self) private var router
@@ -44,6 +45,14 @@ struct HomeScreen: View {
         .background(CoverTint())
         .hideNavBar()
         .task(id: "\(hasActivity)|\(tab)") { if hasActivity && tab == 0 { feed.ensure() } }
+        .task(id: library.state.history.count) {
+            // Load the albums shown at the top ahead of time, so opening one is instant.
+            try? await Task.sleep(for: .milliseconds(800))
+            var seen = Set<String>()
+            let ids = library.state.history.map(\.value).compactMap(\.albumId).filter { seen.insert($0).inserted }
+            let recents = library.state.recents.filter { $0.kind == .album }.map(\.id)
+            AlbumPages.prefetch(Array((ids.prefix(6) + recents.prefix(8))), data: model.data)
+        }
         .task(id: "\(tab)|\(genre)") {
             guard tab == 1 else { return }
             feed.ensureGenres()

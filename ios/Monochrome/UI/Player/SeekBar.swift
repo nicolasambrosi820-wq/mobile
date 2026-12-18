@@ -71,7 +71,9 @@ struct SeekBar: View {
                     }
                     .onEnded { _ in
                         let f = dragFraction ?? fraction
-                        player.seek(to: f * Double(player.durationMs))
+                        // Never land exactly on the end, or the song finishes and skips.
+                        let d = Double(player.durationMs)
+                        player.seek(to: min(f * d, max(0, d - 1500)))
                         withAnimation(.spring(ratio: 0.7, stiffness: 380)) {
                             dragFraction = nil
                             stretch = 0
