@@ -396,7 +396,7 @@ final class PlayerEngine {
                 self.preloadNext()
                 guard !info.isLocal else { return }
                 let probe = await self.data.probe(info, trackId: item.track.id)
-                if self.current?.id == item.id { self.probe = probe }
+                if self.current?.id == item.id { self.probe = probe; Audio.matchRate(probe?.sampleRate) }
             } catch is CancellationError {
             } catch {
                 guard !Task.isCancelled, self.current?.id == item.id else { return }
@@ -677,7 +677,7 @@ final class PlayerEngine {
         if let info = stream, !info.isLocal {
             Task {
                 let p = await data.probe(info, trackId: item.track.id)
-                if current?.id == uid { probe = p }
+                if current?.id == uid { probe = p; Audio.matchRate(p?.sampleRate) }
             }
         }
         preloadNext()
@@ -960,6 +960,15 @@ enum Audio {
 
     static func activate() {
         try? AVAudioSession.sharedInstance().setActive(true)
+    }
+
+    /// Asks iOS to run the output (DAC, HDMI receiver) at the song's own sample rate, so it isn't resampled.
+    /// iOS only honours it when the connected device accepts that rate; otherwise it keeps its default.
+    static func matchRate(_ rate: Int?) {
+        guard let rate, rate > 0 else { return }
+        let s = AVAudioSession.sharedInstance()
+        guard abs(s.sampleRate - Double(rate)) > 1 else { return }
+        try? s.setPreferredSampleRate(Double(rate))
     }
 }
 

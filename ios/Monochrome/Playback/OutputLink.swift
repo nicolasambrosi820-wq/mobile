@@ -4,7 +4,7 @@ import SwiftUI
 /// What actually reaches the headphones. iOS doesn't expose the Bluetooth codec or its live bitrate,
 /// so for wireless outputs the figures are the known limits of the link iOS uses.
 struct OutputLink: Equatable {
-    enum Kind { case wired, bluetooth, bluetoothCall, bluetoothLE, airplay, speaker }
+    enum Kind { case wired, hdmi, bluetooth, bluetoothCall, bluetoothLE, airplay, speaker }
 
     var kind: Kind
     var name: String
@@ -19,6 +19,7 @@ struct OutputLink: Equatable {
         switch kind {
         case .airplay: "airplayaudio"
         case .wired: "cable.connector"
+        case .hdmi: "tv"
         case .speaker: "speaker.wave.2"
         default: "headphones"
         }
@@ -62,6 +63,10 @@ struct OutputLink: Equatable {
             let fits = (probe?.bitDepth ?? 16) <= 16 && (probe?.sampleRate ?? 44_100) <= 44_100
             return OutputLink(kind: .airplay, name: name, codec: "ALAC", sampleRate: 44_100,
                               bits: "16-bit", kbps: 44_100 * 16 * 2 / 1000, estimated: false, lossless: (probe?.lossless ?? false) && fits)
+        case .HDMI?:
+            let lossless = probe?.lossless ?? false
+            return OutputLink(kind: .hdmi, name: name, codec: "PCM", sampleRate: rate,
+                              bits: "\(srcBits)-bit", kbps: pcm, estimated: false, lossless: lossless)
         case .builtInSpeaker?, .builtInReceiver?:
             return OutputLink(kind: .speaker, name: name, codec: "PCM", sampleRate: rate,
                               bits: "\(srcBits)-bit", kbps: pcm, estimated: false, lossless: probe?.lossless ?? false)

@@ -208,14 +208,17 @@ struct SignalPathView: View {
             ))
             return out
         }
+        let fixText: String = link.kind == .hdmi
+            ? String(format: String(localized: "Over HDMI iOS usually sends %@ whatever the receiver supports: the app asks for the song's rate, but iOS doesn't always allow it. For the native rate use a USB DAC."), String(format: "%.1f kHz", outRate / 1000))
+            : String(format: String(localized: "iOS converts everything to %@ for this output. It isn't the app: use a USB DAC or headphones that accept %@ to avoid it."),
+                     String(format: "%.1f kHz", outRate / 1000),
+                     String(format: "%.1f kHz", Double(probe?.sampleRate ?? 0) / 1000))
         out.append(Stage(
-            icon: "hifispeaker",
+            icon: link.kind == .hdmi ? "tv" : "hifispeaker",
             title: route.isEmpty ? String(localized: "Output") : route,
-            detail: String(format: "%.1f kHz", outRate / 1000) + (resampled ? " · " + String(localized: "resampled by iOS") : ""),
+            detail: (link.kind == .hdmi ? "HDMI · " : "") + String(format: "%.1f kHz", outRate / 1000) + (resampled ? " · " + String(localized: "resampled by iOS") : ""),
             alters: resampled,
-            fix: String(format: String(localized: "iOS converts everything to %@ for this output. It isn't the app: use a USB DAC or headphones that accept %@ to avoid it."),
-                        String(format: "%.1f kHz", outRate / 1000),
-                        String(format: "%.1f kHz", Double(probe?.sampleRate ?? 0) / 1000))
+            fix: fixText
         ))
         return out
     }
