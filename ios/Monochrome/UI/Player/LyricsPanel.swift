@@ -588,6 +588,6 @@ struct LyricsMenuBox {
 
 /// Carries the lyrics options button up to the player's header card.
 struct LyricsMenuKey: PreferenceKey {
-    static let defaultValue: LyricsMenuBox? = nil
+    nonisolated(unsafe) static var defaultValue: LyricsMenuBox? = nil
     static func reduce(value: inout LyricsMenuBox?, nextValue: () -> LyricsMenuBox?) { value = nextValue() ?? value }
 }
