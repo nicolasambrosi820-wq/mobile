@@ -1,8 +1,12 @@
 import SwiftUI
 
+/// Apple Music style progress bar: no knob, a thin track that swells when touched,
+/// relative scrubbing (the finger moves the position, it doesn't jump to it), rubber-band at the ends.
 struct SeekBar: View {
     @Environment(PlayerEngine.self) private var player
     @State private var dragFraction: Double?
+    @State private var startFraction: Double = 0
+    @State private var stretch: CGFloat = 0
 
     var body: some View {
         TimelineView(.animation(minimumInterval: nil, paused: !player.isPlaying || dragFraction != nil)) { _ in
@@ -10,7 +14,8 @@ struct SeekBar: View {
             let pos = dragFraction.map { $0 * duration } ?? player.positionMs()
             let fraction = min(max(pos / duration, 0), 1)
             let buffered = min(Double(player.bufferedMs) / duration, 1)
-            VStack(spacing: 2) {
+            let scrubbing = dragFraction != nil
+            VStack(spacing: 6) {
                 bar(fraction: fraction, buffered: buffered)
                     .environment(\.layoutDirection, .leftToRight)
                 ZStack {
@@ -19,14 +24,16 @@ struct SeekBar: View {
                         Spacer()
                         Text("-" + formatDuration(Int64(max(0, duration - pos)))).monospacedDigit()
                     }
-                    .mono(.labelMedium)
-                    .foregroundStyle(Mono.muted)
+                    .mono(.labelSmall)
+                    .foregroundStyle(.white.opacity(scrubbing ? 0.9 : 0.5))
+                    .offset(y: scrubbing ? 4 : 0)
                     .environment(\.layoutDirection, .leftToRight)
                     QualityBadge()
+                        .opacity(scrubbing ? 0 : 1)
                 }
+                .animation(.spring(ratio: 0.85, stiffness: 420), value: scrubbing)
                 OutputLinkBadge()
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 2)
             }
             .padding(.horizontal, 28)
             .padding(.vertical, 4)
@@ -35,35 +42,44 @@ struct SeekBar: View {
 
     private func bar(fraction: Double, buffered: Double) -> some View {
         let dragging = dragFraction != nil
-        let h: CGFloat = dragging ? 7 : 4
-        let thumb: CGFloat = dragging ? 18 : 12
+        let h: CGFloat = dragging ? 14 : 7
         return GeometryReader { g in
             let w = g.size.width
             ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.18)).frame(height: h)
-                Capsule().fill(.white.opacity(0.28)).frame(width: w * buffered, height: h)
-                Capsule().fill(.white).frame(width: max(h, w * fraction), height: h)
-                Circle().fill(.white).frame(width: thumb, height: thumb)
-                    .themedShadow(color: .black.opacity(0.25), radius: 3)
-                    .offset(x: w * fraction - thumb / 2)
+                Capsule().fill(.white.opacity(0.2))
+                Rectangle().fill(.white.opacity(0.12)).frame(width: w * buffered)
+                Rectangle().fill(.white.opacity(dragging ? 1 : 0.82)).frame(width: w * fraction)
             }
+            .frame(height: h)
+            .clipShape(Capsule())
+            .scaleEffect(x: dragging ? 1.03 + abs(stretch) * 0.02 : 1, y: 1, anchor: stretch < 0 ? .trailing : (stretch > 0 ? .leading : .center))
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
+            .animation(.spring(ratio: 0.72, stiffness: 380), value: dragging)
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { v in
-                        withAnimation(.spring(ratio: 0.8, stiffness: 600)) {
-                            dragFraction = min(max(v.location.x / w, 0), 1)
+                        if dragFraction == nil {
+                            startFraction = fraction
+                            Haptics.soft()
                         }
+                        let raw = startFraction + v.translation.width / w
+                        let over = raw < 0 ? raw : (raw > 1 ? raw - 1 : 0)
+                        // Rubber band past the ends, like iOS.
+                        stretch = CGFloat(over == 0 ? 0 : (over < 0 ? -1 : 1) * min(1, sqrt(abs(over)) * 0.9))
+                        dragFraction = min(max(raw, 0), 1)
                     }
-                    .onEnded { v in
-                        let f = min(max(v.location.x / w, 0), 1)
+                    .onEnded { _ in
+                        let f = dragFraction ?? fraction
                         player.seek(to: f * Double(player.durationMs))
-                        withAnimation(.spring(ratio: 0.8, stiffness: 600)) { dragFraction = nil }
+                        withAnimation(.spring(ratio: 0.7, stiffness: 380)) {
+                            dragFraction = nil
+                            stretch = 0
+                        }
                     }
             )
         }
-        .frame(height: 28)
+        .frame(height: 30)
     }
 }
 

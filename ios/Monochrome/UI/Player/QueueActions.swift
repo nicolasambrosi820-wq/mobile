@@ -7,15 +7,29 @@ struct QueueActions: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        // Four equal buttons that always fit the width, no sideways scrolling.
+        // Like Apple Music: shuffle, repeat and autoplay as equal toggles, the rest in a menu.
         HStack(spacing: 8) {
-            chip("plus", String(localized: "queue.chip.playlist", defaultValue: "Playlist")) { router.addToPlaylist = player.queueTracks }
-            chip("heart", String(localized: "queue.chip.like", defaultValue: "Like all"), action: likeAll)
-            chip("arrow.down", String(localized: "queue.chip.download", defaultValue: "Download"), action: download)
-            chip("xmark", String(localized: "queue.chip.clear", defaultValue: "Clear")) {
-                withAnimation { player.clearAll() }
-                router.showToast(String(localized: "Queue cleared"))
+            toggle("shuffle", on: player.shuffle) { player.toggleShuffle() }
+            toggle(player.repeatMode == .one ? "repeat.1" : "repeat", on: player.repeatMode != .off) { player.cycleRepeat() }
+            toggle("infinity", on: library.state.autoplay) { withAnimation { player.setAutoplay(!library.state.autoplay) } }
+            Menu {
+                Button { router.addToPlaylist = player.queueTracks } label: { Label(String(localized: "Add to playlist"), systemImage: "text.badge.plus") }
+                Button(action: likeAll) { Label(String(localized: "Like all"), systemImage: "heart") }
+                Button(action: download) { Label(String(localized: "Download"), systemImage: "arrow.down.circle") }
+                Button(role: .destructive) {
+                    withAnimation { player.clearAll() }
+                    router.showToast(String(localized: "Queue cleared"))
+                } label: { Label(String(localized: "Clear"), systemImage: "xmark.circle") }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                    .background(Capsule().fill(.white.opacity(0.1)))
+                    .contentShape(Capsule())
             }
+            .accessibilityLabel("More")
         }
         .padding(.horizontal, 28)
         .padding(.top, 12)
@@ -23,6 +37,20 @@ struct QueueActions: View {
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
+    }
+
+    private func toggle(_ icon: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tick(); action() } label: {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(on ? Color.black : .white.opacity(0.9))
+                .frame(maxWidth: .infinity)
+                .frame(height: 40)
+                .background(Capsule().fill(on ? Color.white : .white.opacity(0.1)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressStyle(scale: 0.94))
+        .animation(.spring(ratio: 0.8, stiffness: 420), value: on)
     }
 
     private func chip(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {

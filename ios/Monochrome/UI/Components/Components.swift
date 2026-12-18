@@ -138,17 +138,20 @@ struct PillButton: View {
     let title: String
     var icon: String?
     var filled = false
+    /// Fill the available width (two equal buttons side by side).
+    var wide = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let icon { Image(systemName: icon).font(.system(size: 15, weight: .semibold)) }
-                Text(title).mono(.labelLarge)
+                Text(title).mono(.labelLarge).lineLimit(1).fixedSize()
             }
             .foregroundStyle(filled ? Mono.onText : Mono.text)
             .padding(.horizontal, 18)
-            .padding(.vertical, 9)
+            .padding(.vertical, wide ? 12 : 9)
+            .frame(maxWidth: wide ? .infinity : nil)
             .glassChip(selected: filled)
         }
         .buttonStyle(PressStyle())

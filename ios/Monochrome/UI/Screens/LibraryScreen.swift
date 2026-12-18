@@ -11,8 +11,8 @@ struct LibraryScreen: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Text("Library").mono(.headlineLarge).foregroundStyle(Mono.text).frame(maxWidth: .infinity, alignment: .leading)
-                IconButton(icon: "clock.arrow.circlepath", size: 20, frame: 44) { router.open(.collection(.history)) }
-                IconButton(icon: "gearshape", size: 20, frame: 44) { router.open(.settings) }
+                IconButton(icon: "clock.arrow.circlepath", size: 20, frame: 44, glass: true) { router.open(.collection(.history)) }
+                IconButton(icon: "gearshape", size: 20, frame: 44, glass: true) { router.open(.settings) }
             }
             .padding(.leading, 20)
             .padding(.trailing, 8)
@@ -145,10 +145,12 @@ private struct LikedTracksPage: View {
                     MessageState(icon: "heart", title: String(localized: "No liked tracks yet."), message: String(localized: "Tap the heart on any song to save it here."))
                         .padding(.top, 40)
                 } else {
-                    HStack(spacing: 10) {
-                        Text(songCount(tracks.count)).mono(.bodyMedium).foregroundStyle(Mono.muted).frame(maxWidth: .infinity, alignment: .leading)
-                        PillButton(title: String(localized: "Shuffle"), icon: "shuffle") { player.play(tracks, shuffle: true, from: String(localized: "Liked Tracks")) }
-                        PillButton(title: String(localized: "Play"), icon: "play.fill", filled: true) { player.play(tracks, from: String(localized: "Liked Tracks")) }
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(songCount(tracks.count)).mono(.bodyMedium).foregroundStyle(Mono.muted)
+                        HStack(spacing: 10) {
+                            PillButton(title: String(localized: "Play"), icon: "play.fill", filled: true, wide: true) { player.play(tracks, from: String(localized: "Liked Tracks")) }
+                            PillButton(title: String(localized: "Shuffle"), icon: "shuffle", wide: true) { player.play(tracks, shuffle: true, from: String(localized: "Liked Tracks")) }
+                        }
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 16)

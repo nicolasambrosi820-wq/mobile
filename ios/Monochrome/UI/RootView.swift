@@ -6,9 +6,12 @@ struct RootView: View {
     @Environment(PlayerEngine.self) private var player
     @Environment(DeviceConnect.self) private var devices
     private var shown: Bool { player.active || devices.remote != nil }
+    private var coverPlayer: Bool {
+        if #available(iOS 26.1, *) { return true }
+        return false
+    }
 
     var body: some View {
-        @Bindable var router = router
         Group {
             if #available(iOS 26.1, *) {
                 GlassRoot()
@@ -17,12 +20,7 @@ struct RootView: View {
             }
         }
         .environment(\.accent, model.accent)
-        .sheet(item: $router.trackMenu) { track in
-            TrackMenuSheet(track: track)
-        }
-        .sheet(item: Binding(get: { router.addToPlaylist.map(TrackBatch.init) }, set: { router.addToPlaylist = $0?.tracks })) { batch in
-            AddToPlaylistSheet(tracks: batch.tracks)
-        }
+        .modifier(RouterSheets(active: !(coverPlayer && router.playerExpanded && shown)))
         .exportHost()
         .onChange(of: shown) { _, active in if !active { router.playerExpanded = false } }
         .task(id: (devices.remoteTrack ?? player.currentTrack)?.artwork) { await model.updateAccent(for: (devices.remoteTrack ?? player.currentTrack)?.artwork) }
@@ -84,8 +82,29 @@ struct RootView: View {
     }
 }
 
+/// Sheets the router opens. While the player is shown full screen by iOS, they must be
+/// presented from inside it, so the player carries its own copy and the root's is switched off.
+struct RouterSheets: ViewModifier {
+    let active: Bool
+    @Environment(Router.self) private var router
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: Binding(get: { active ? router.trackMenu : nil }, set: { router.trackMenu = $0 })) { track in
+                TrackMenuSheet(track: track)
+            }
+            .sheet(item: Binding(get: { active ? router.addToPlaylist.map(TrackBatch.init) : nil }, set: { router.addToPlaylist = $0?.tracks })) { batch in
+                AddToPlaylistSheet(tracks: batch.tracks)
+            }
+            .fullScreenCover(isPresented: Binding(get: { active && router.songInfo != nil }, set: { if !$0 { router.songInfo = nil } })) {
+                if let t = router.songInfo { VinylInfoView(track: t) }
+            }
+    }
+}
+
 @available(iOS 26.1, *)
 private struct GlassRoot: View {
+    @Namespace private var playerZoom
     @Environment(Router.self) private var router
     @Environment(PlayerEngine.self) private var player
     @Environment(DeviceConnect.self) private var devices
@@ -106,7 +125,10 @@ private struct GlassRoot: View {
             }
             .tabViewStyle(.sidebarAdaptable)
             .tabBarMinimizeBehavior(.onScrollDown)
-            .tabViewBottomAccessory(isEnabled: shown) { AccessoryPlayer() }
+            .tabViewBottomAccessory(isEnabled: shown) {
+                AccessoryPlayer()
+                    .matchedTransitionSource(id: "player", in: playerZoom)
+            }
             .environment(\.glassChrome, true)
                 if showSide {
                     SideQueue()
@@ -116,18 +138,17 @@ private struct GlassRoot: View {
             }
             .animation(.spring(ratio: 0.9, stiffness: 300), value: showSide)
 
-            if router.playerExpanded, shown {
-                FullPlayer()
-                    .transition(.identity)
-                    .zIndex(2)
-            }
-
             ChallengeHost()
-                .padding(.bottom, router.playerExpanded && shown ? 140 : (shown ? 120 : 64))
+                .padding(.bottom, shown ? 120 : 64)
                 .zIndex(3)
         }
-        .fullScreenCover(isPresented: Binding(get: { router.songInfo != nil }, set: { if !$0 { router.songInfo = nil } })) {
-            if let t = router.songInfo { VinylInfoView(track: t) }
+        // Like Apple Music: iOS zooms the player out of the mini player, and a swipe down
+        // shrinks it back into it, following the finger.
+        .fullScreenCover(isPresented: Binding(get: { router.playerExpanded && shown }, set: { router.playerExpanded = $0 })) {
+            FullPlayer(system: true)
+                .modifier(RouterSheets(active: true))
+                .overlay(alignment: .bottom) { ChallengeHost().padding(.bottom, 140) }
+                .navigationTransition(.zoom(sourceID: "player", in: playerZoom))
         }
         .overlay(alignment: .top) { UpdateBanner().padding(.top, 4) }
         .task { await UpdateChecker.shared.check() }
@@ -258,8 +279,38 @@ private struct BottomBarInset: ViewModifier {
     @Environment(\.glassChrome) private var glass
 
     func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .bottom, spacing: 0) {
-            Color.clear.frame(height: glass ? 16 : 64 + (shown ? 76 : 24))
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear.frame(height: glass ? 16 : 64 + (shown ? 76 : 24))
+            }
+            .modifier(EdgeFades(enabled: glass))
+    }
+}
+
+/// Fades the page out under the status bar and behind the glass tab bar / mini player,
+/// so scrolled text never shows through them (Apple Music does the same).
+private struct EdgeFades: ViewModifier {
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .overlay(alignment: .top) {
+                    GeometryReader { g in
+                        LinearGradient(stops: [.init(color: Mono.black, location: 0), .init(color: Mono.black.opacity(0.9), location: 0.65), .init(color: Mono.black.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                            .frame(height: g.safeAreaInsets.top + 16)
+                            .offset(y: -g.safeAreaInsets.top)
+                    }
+                    .allowsHitTesting(false)
+                }
+                .overlay(alignment: .bottom) {
+                    LinearGradient(stops: [.init(color: Mono.black.opacity(0), location: 0), .init(color: Mono.black.opacity(0.75), location: 0.45), .init(color: Mono.black, location: 1)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 150)
+                        .ignoresSafeArea(edges: .bottom)
+                        .allowsHitTesting(false)
+                }
+        } else {
+            content
         }
     }
 }

@@ -56,6 +56,9 @@ final class ArtSwipe {
 }
 
 struct FullPlayer: View {
+    /// true when iOS presents the player with its zoom transition (open from the mini player,
+    /// swipe down to shrink it back), like Apple Music. false: the app animates it itself.
+    var system = false
     @Environment(PlayerEngine.self) private var player
     @Environment(DeviceConnect.self) private var devices
     @Environment(Router.self) private var router
@@ -112,13 +115,14 @@ struct FullPlayer: View {
                 .offset(y: dragY)
                 .onAppear {
                     height = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+                    guard !system else { return }
                     var t = Transaction()
                     t.disablesAnimations = true
                     withTransaction(t) { dragY = height }
                     withAnimation(.spring(ratio: 0.88, stiffness: 260)) { dragY = 0 }
                 }
                 .onChange(of: geo.size.height) { _, h in height = h + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom }
-                .gesture(dragGesture, including: !isWide(geo) && router.panel == .art ? .all : .subviews)
+                .simultaneousGesture(dragGesture, including: !isWide(geo) && router.panel == .art ? .all : .subviews)
                 .ignoresSafeArea()
             }
             .onChange(of: player.playWhenReady, initial: true) { _, on in
@@ -133,6 +137,11 @@ struct FullPlayer: View {
     /// Slides the player down from wherever the finger left it, then removes it without a second animation.
     /// (Animating the removal itself forces SwiftUI to snapshot the Metal backdrop, which caused a freeze.)
     private func dismiss(velocity: CGFloat = 0) {
+        if system {
+            // iOS shrinks it back into the mini player.
+            router.playerExpanded = false
+            return
+        }
         guard !closing else { return }
         closing = true
         let remaining = max(height - dragY, 1)
@@ -206,7 +215,7 @@ struct FullPlayer: View {
                 }
                 if axis == .horizontal {
                     swipe.drag(v.translation.width, hasPrev: player.previousTrack != nil, hasNext: player.nextTrack != nil)
-                } else {
+                } else if !system {
                     dragY = max(0, v.translation.height)
                 }
             }
@@ -214,6 +223,8 @@ struct FullPlayer: View {
                 defer { axis = nil }
                 if axis == .horizontal {
                     swipe.end(velocity: v.velocity.width, player: player)
+                } else if system {
+                    return
                 } else if dragY > 140 || v.velocity.height > 900 {
                     dismiss(velocity: v.velocity.height)
                 } else {
@@ -234,9 +245,17 @@ private struct TopBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            IconButton(icon: "chevron.down", size: 22, color: .white, frame: 48, glass: true) {
-                router.dismissPlayerToken += 1
+            Button { router.dismissPlayerToken += 1 } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(.white.opacity(0.14)))
+                    .contentShape(Circle())
+                    .frame(width: 48, height: 48)
             }
+            .buttonStyle(PressStyle(scale: 0.88))
+            .accessibilityLabel("Close")
             Button {
                 if let id = track.albumId { router.open(.album(id)) }
             } label: {
@@ -249,7 +268,7 @@ private struct TopBar: View {
             }
             .buttonStyle(.plain)
             .disabled(track.albumId == nil)
-            IconButton(icon: "ellipsis", size: 20, color: .white, frame: 48, glass: true) { router.trackMenu = track }
+            PlayerTrackMenu(track: track)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
@@ -281,11 +300,15 @@ private struct ArtPanel: View {
 
     var body: some View {
         GeometryReader { g in
-            let side = min(g.size.width - 56, g.size.height)
+            let side = min(g.size.width - 48, g.size.height)
+            // Bigger cover, sitting a little above the middle like Apple Music; spare room goes under it.
+            let top = max(0, (g.size.height - side) * 0.35)
             Color.clear
                 .frame(width: side * scale, height: side * scale)
                 .matchedGeometryEffect(id: "art", in: ns, isSource: router.panel == .art)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(width: side, height: side)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(.top, top)
                 .onAppear { swipe.stride = side + 24 }
                 .onChange(of: side) { _, s in swipe.stride = s + 24 }
         }
@@ -622,5 +645,72 @@ private struct WidePlayer: View {
 
     private func select(_ p: PlayerPanel) {
         withAnimation(.spring(ratio: 0.86, stiffness: 340)) { router.panel = p }
+    }
+}
+
+
+/// The "…" in the player: a native menu that grows out of the button in glass, as in Apple Music.
+private struct PlayerTrackMenu: View {
+    let track: Track
+    @Environment(AppModel.self) private var model
+    @Environment(LibraryStore.self) private var library
+    @Environment(PlayerEngine.self) private var player
+    @Environment(Router.self) private var router
+    @Environment(DownloadStore.self) private var downloads
+
+    var body: some View {
+        let liked = library.isLiked(track.id)
+        Menu {
+            ControlGroup {
+                Button { Haptics.tap(); library.toggleLike(track) } label: {
+                    Label(liked ? String(localized: "Unlike") : String(localized: "Like"), systemImage: liked ? "heart.fill" : "heart")
+                }
+                Button { router.addToPlaylist = [track] } label: {
+                    Label(String(localized: "Add to playlist"), systemImage: "text.badge.plus")
+                }
+                if downloads.entry(track.id) == nil {
+                    Button { downloads.download([track]); router.showToast(String(localized: "Downloading")) } label: {
+                        Label(String(localized: "Download"), systemImage: "arrow.down.circle")
+                    }
+                }
+            }
+            Section {
+                Button { player.playNext(track); router.showToast(String(localized: "Playing next")) } label: {
+                    Label(String(localized: "Play next"), systemImage: "text.line.first.and.arrowtriangle.forward")
+                }
+                Button { model.startRadio([track], title: track.title, type: "track") } label: {
+                    Label(String(localized: "Start radio"), systemImage: "dot.radiowaves.left.and.right")
+                }
+            }
+            Section {
+                if let albumId = track.albumId {
+                    Button { router.open(.album(albumId)) } label: {
+                        Label(String(localized: "Go to album"), systemImage: "square.stack")
+                    }
+                }
+                if let artist = track.artists.first(where: { !$0.id.isEmpty }) {
+                    Button { router.open(.artist(artist.id)) } label: {
+                        Label(String(localized: "Go to artist"), systemImage: "music.microphone")
+                    }
+                }
+                Button { router.songInfo = track } label: {
+                    Label(String(localized: "Song info & credits"), systemImage: "opticaldisc")
+                }
+            }
+            Button { router.trackMenu = track } label: {
+                Label(String(localized: "More…"), systemImage: "ellipsis.circle")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(.white.opacity(0.14)))
+                .contentShape(Circle())
+                .frame(width: 48, height: 48)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .accessibilityLabel("More")
     }
 }

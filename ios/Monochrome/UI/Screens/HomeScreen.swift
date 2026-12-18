@@ -106,15 +106,15 @@ struct HomeScreen: View {
                     }
                 }
             }
-            if showSongs {
+            if showSongs, !(feed.songs.items.isEmpty && !feed.songs.pending) {
                 ShelfHeader(title: String(localized: "Recommended songs"), icon: "arrow.clockwise", enabled: !feed.songs.loading) { feed.refreshSongs() }
                 SongsShelf(shelf: feed.songs, empty: String(localized: "No song recommendations found."), failed: String(localized: "Failed to load song recommendations."), from: String(localized: "Recommended songs"))
             }
-            if showAlbums {
+            if showAlbums, !(feed.albums.items.isEmpty && !feed.albums.pending) {
                 ShelfHeader(title: String(localized: "Recommended albums"), icon: "arrow.clockwise", enabled: !feed.albums.loading) { feed.refreshAlbums() }
                 AlbumsShelf(shelf: feed.albums, empty: String(localized: "Tell us more about what you like so we can recommend albums!"), failed: String(localized: "Failed to load album recommendations."))
             }
-            if showArtists {
+            if showArtists, !(feed.artists.items.isEmpty && !feed.artists.pending) {
                 ShelfHeader(title: String(localized: "Recommended artists"), icon: "arrow.clockwise", enabled: !feed.artists.loading) { feed.refreshArtists() }
                 ArtistsShelf(shelf: feed.artists, empty: String(localized: "Listen to more music to get artist recommendations."), failed: String(localized: "Failed to load artist recommendations."))
             }
