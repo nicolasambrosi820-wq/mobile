@@ -75,6 +75,8 @@ final class PlayerEngine {
     @ObservationIgnored private var nextSeq = 1_000_000
     @ObservationIgnored private var nowPlayingArtworkURL: String?
     @ObservationIgnored private var nowPlayingArtwork: MPMediaItemArtwork?
+    @ObservationIgnored private var pendingArtworkURL: String?
+    @ObservationIgnored private var artworkHoldUntil: Date?
     @ObservationIgnored var connectEvent: ((Bool) -> Void)?
     @ObservationIgnored var connectRoute: ((String) -> Bool)?
     @ObservationIgnored var connectVolume: Double = 1 { didSet { applyVolume() } }
@@ -534,7 +536,9 @@ final class PlayerEngine {
     /// so skipping, going back or starting a song you just tapped begins right away.
     private func warmNeighbours() {
         warmTask?.cancel()
-        guard !items.isEmpty, !downloads.offline else { return }
+        guard !items.isEmpty else { return }
+        prefetchNeighbourArtwork()
+        guard !downloads.offline else { return }
         var targets: [Track] = []
         if let n = nextIndex { targets.append(items[n].track) }
         if let n = nextIndex, n + 1 < items.count, n + 1 != index { targets.append(items[n + 1].track) }
@@ -746,19 +750,50 @@ final class PlayerEngine {
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
         if let a = t.albumTitle { info[MPMediaItemPropertyAlbumTitle] = a }
-        if t.artwork == nowPlayingArtworkURL, let art = nowPlayingArtwork { info[MPMediaItemPropertyArtwork] = art }
+        if let url = t.artwork, url != nowPlayingArtworkURL, let img = ImagePipeline.cached(url, pixels: 640) {
+            // Already in memory (prefetched with the neighbours): swap instantly, no empty square.
+            nowPlayingArtworkURL = url
+            nowPlayingArtwork = .make(img)
+            WidgetBridge.updateArtwork(img, key: url, track: t, playing: playWhenReady)
+        }
+        if t.artwork == nowPlayingArtworkURL, let art = nowPlayingArtwork {
+            info[MPMediaItemPropertyArtwork] = art
+        } else if let url = t.artwork {
+            if url != pendingArtworkURL {
+                // Not cached yet: hold the lock-screen update briefly instead of flashing a blank cover.
+                pendingArtworkURL = url
+                artworkHoldUntil = Date().addingTimeInterval(0.35)
+                Task {
+                    try? await Task.sleep(for: .milliseconds(360))
+                    if self.pendingArtworkURL == url { self.updateNowPlaying() }
+                }
+                Task {
+                    guard let img = await ImagePipeline.shared.image(url, pixels: 640), self.currentTrack?.artwork == url else { return }
+                    self.pendingArtworkURL = nil
+                    self.nowPlayingArtworkURL = url
+                    self.nowPlayingArtwork = .make(img)
+                    WidgetBridge.updateArtwork(img, key: url, track: self.currentTrack, playing: self.playWhenReady)
+                    self.updateNowPlaying()
+                }
+            }
+            if let until = artworkHoldUntil, Date() < until { return }
+        }
+        publishNowPlaying(info)
+    }
+
+    private func publishNowPlaying(_ info: [String: Any]) {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = playWhenReady ? .playing : .paused
         RemoteCommands.refresh(self)
-        if let url = t.artwork, url != nowPlayingArtworkURL {
-            nowPlayingArtworkURL = url
-            nowPlayingArtwork = nil
-            Task {
-                guard let img = await ImagePipeline.shared.image(url, pixels: 640), self.currentTrack?.artwork == url else { return }
-                WidgetBridge.updateArtwork(img, key: url, track: self.currentTrack, playing: self.playWhenReady)
-                self.nowPlayingArtwork = .make(img)
-                self.updateNowPlaying()
-            }
+    }
+
+    /// Loads the covers of the songs around the current one, so skipping shows them at once.
+    func prefetchNeighbourArtwork() {
+        var urls: [String] = []
+        if let n = nextIndex, let u = items[n].track.artwork { urls.append(u) }
+        if let p = previousIndex, let u = items[p].track.artwork { urls.append(u) }
+        for u in urls where ImagePipeline.cached(u, pixels: 640) == nil {
+            Task { _ = await ImagePipeline.shared.image(u, pixels: 640) }
         }
     }
 }
