@@ -62,7 +62,11 @@ jobs:
 
       - name: Errors
         if: failure()
-        run: grep -E "error:" "$RUNNER_TEMP/build.log" | head -50 || true
+        run: |
+          grep -E "error:" "$RUNNER_TEMP/build.log" | sort -u | head -40 | while IFS= read -r line; do
+            echo "::error::${line//$GITHUB_WORKSPACE\//}"
+          done
+          exit 1
 
       - name: Package IPA
         run: |
