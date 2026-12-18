@@ -102,7 +102,7 @@ struct SettingsScreen: View {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
                 GroupDivider()
-                GroupTitle(title: "Streaming quality")
+                GroupTitle(title: "Sound & quality")
                 ForEach(StreamQuality.allCases, id: \.self) { q in
                     SettingRow(title: q.label, subtitle: q.detail, action: { player.setQuality(q) }) {
                         Radio(on: library.state.quality == q)
@@ -112,6 +112,19 @@ struct SettingsScreen: View {
                     .mono(.bodySmall).foregroundStyle(Mono.faint)
                     .padding(.horizontal, 20).padding(.vertical, 4)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                NavigationLink { HiFiSettingsScreen().bottomBarInset() } label: {
+                    SettingRow(title: "Hi-Fi", subtitle: String(localized: "Loudness, spectrum analyzer and signal path")) {
+                        Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Mono.faint)
+                    }
+                }
+                .buttonStyle(RowPressStyle())
+                NavigationLink { AudioEffectsScreen().bottomBarInset() } label: { SettingRow(title: String(localized: "Audio effects"), subtitle: String(localized: "Equalizer, AutoEQ, mono and spatial audio")) { Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Mono.faint) } }.buttonStyle(RowPressStyle())
+                NavigationLink { PlaybackSettingsScreen().bottomBarInset() } label: {
+                    SettingRow(title: String(localized: "Speed, crossfade & volume"), subtitle: String(localized: "Playback speed, gapless, crossfade and ReplayGain")) {
+                        Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Mono.faint)
+                    }
+                }
+                .buttonStyle(RowPressStyle())
                 GroupDivider()
                 GroupTitle(title: "Playback")
                 SettingRow(title: String(localized: "Autoplay"), subtitle: String(localized: "Keep playing similar songs when your queue ends"), action: { player.setAutoplay(!library.state.autoplay) }) {
@@ -133,17 +146,12 @@ struct SettingsScreen: View {
                 if devices.enabled {
                     SettingRow(title: String(localized: "Device Name"), subtitle: devices.name) { renaming = true }
                 }
-                NavigationLink { PlaybackSettingsScreen().bottomBarInset() } label: {
-                    SettingRow(title: String(localized: "Speed, crossfade & volume"), subtitle: String(localized: "Playback speed, gapless, crossfade and ReplayGain")) {
-                        Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Mono.faint)
-                    }
-                }
-                .buttonStyle(RowPressStyle())
-                SettingRow(title: String(localized: "Blocked content"), subtitle: String(localized: "Manage blocked artists, albums and tracks")) { router.open(.blocked) }
+                GroupDivider()
+                GroupTitle(title: "Library")
                 SettingRow(title: String(localized: "Home page"), subtitle: String(localized: "Choose what shows on Home"), action: { router.open(.homeSettings) }) {
                     Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Mono.faint)
                 }
-                NavigationLink { AudioEffectsScreen().bottomBarInset() } label: { SettingRow(title: String(localized: "Audio effects"), subtitle: String(localized: "Equalizer, AutoEQ, mono and spatial audio")) }.buttonStyle(RowPressStyle())
+                SettingRow(title: String(localized: "Blocked content"), subtitle: String(localized: "Manage blocked artists, albums and tracks")) { router.open(.blocked) }
                 SettingRow(title: String(localized: "Scrobbling"), subtitle: String(localized: "Last.fm, ListenBrainz, Libre.fm and more")) { scrobbling = true }
                 GroupDivider()
                 GroupTitle(title: "Storage")
@@ -636,5 +644,61 @@ private struct ClearCloudSheet: View {
         }
         .padding(24)
         .sizedSheet()
+    }
+}
+
+
+/// Hi-Fi: Loudness, spectrum analyzer and the signal path.
+struct HiFiSettingsScreen: View {
+    @Environment(PlayerEngine.self) private var player
+    @State private var hifi = HiFiSettings.shared
+    @State private var signalPath = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                if player.active {
+                    SpectrumView(barColor: Mono.text)
+                        .frame(height: 90)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 16)
+                }
+                GroupTitle(title: "Loudness")
+                SettingRow(title: "Loudness", subtitle: String(localized: "At low volume, adds bass and treble so music still sounds full — like the Loudness button on classic amplifiers"), action: { hifi.loudness.toggle() }) {
+                    Toggle("", isOn: $hifi.loudness).labelsHidden().toggleStyle(MonoToggleStyle())
+                }
+                if hifi.loudness {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Intensity").mono(.titleSmall).foregroundStyle(Mono.text)
+                            Spacer()
+                            Text("\(Int(hifi.loudnessAmount * 100))%").mono(.bodySmall).foregroundStyle(Mono.muted)
+                        }
+                        Slider(value: $hifi.loudnessAmount, in: 0.1...1, step: 0.05).tint(Mono.text)
+                        let g = hifi.loudnessGains
+                        Text(String(format: String(localized: "Now: bass +%.1f dB, treble +%.1f dB (volume %d%%)"), g.low, g.high, Int(hifi.volume * 100)))
+                            .mono(.bodySmall).foregroundStyle(Mono.faint)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 8)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+                GroupDivider()
+                GroupTitle(title: "Spectrum analyzer")
+                SettingRow(title: String(localized: "Show in player"), subtitle: String(localized: "Frequency bars under the cover while music plays"), action: { hifi.spectrumInPlayer.toggle() }) {
+                    Toggle("", isOn: $hifi.spectrumInPlayer).labelsHidden().toggleStyle(MonoToggleStyle())
+                }
+                GroupDivider()
+                GroupTitle(title: "Signal path")
+                SettingRow(title: String(localized: "Signal path"), subtitle: String(localized: "See every stage the audio goes through and whether it is bit-perfect"), action: { signalPath = true }) {
+                    Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Mono.faint)
+                }
+                Color.clear.frame(height: 24)
+            }
+            .animation(.spring(ratio: 0.9, stiffness: 320), value: hifi.loudness)
+        }
+        .background(Mono.black)
+        .nativeNav("Hi-Fi")
+        .sheet(isPresented: $signalPath) { SignalPathView() }
     }
 }

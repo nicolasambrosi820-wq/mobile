@@ -67,6 +67,7 @@ struct SeekBar: View {
 struct QualityBadge: View {
     @Environment(PlayerEngine.self) private var player
     @State private var open = false
+    @State private var signalPath = false
 
     var body: some View {
         if let label {
@@ -85,7 +86,10 @@ struct QualityBadge: View {
             .overlay(alignment: .bottom) {
                 ZStack {
                     if open {
-                        Popover(rows: rows)
+                        Popover(rows: rows) {
+                            withAnimation(.easeIn(duration: 0.15)) { open = false }
+                            signalPath = true
+                        }
                             .transition(.asymmetric(
                                 insertion: .opacity.animation(.easeOut(duration: 0.18))
                                     .combined(with: .scale(scale: 0.82, anchor: .bottom).animation(.spring(ratio: 0.72, stiffness: 520)))
@@ -108,6 +112,7 @@ struct QualityBadge: View {
             }
             .zIndex(10)
             .onChange(of: player.currentTrack?.id) { _, _ in open = false }
+            .sheet(isPresented: $signalPath) { SignalPathView() }
         }
     }
 
@@ -125,6 +130,7 @@ struct QualityBadge: View {
 
 private struct Popover: View {
     let rows: [(String, String)]
+    var onSignalPath: () -> Void = {}
     @State private var shown = false
 
     var body: some View {
@@ -141,6 +147,20 @@ private struct Popover: View {
                 .offset(y: shown ? 0 : 10)
                 .animation(.easeOut(duration: 0.2).delay(0.04 + Double(i) * 0.028), value: shown)
             }
+            Button(action: onSignalPath) {
+                HStack {
+                    Text("Signal path")
+                    Spacer()
+                    Image(systemName: "chevron.forward").font(.system(size: 10, weight: .bold))
+                }
+                .mono(.labelMedium)
+                .foregroundStyle(.white)
+                .padding(.top, 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .opacity(shown ? 1 : 0)
+            .animation(.easeOut(duration: 0.2).delay(0.04 + Double(rows.count) * 0.028), value: shown)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)

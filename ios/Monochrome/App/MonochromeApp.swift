@@ -63,10 +63,11 @@ private struct KeyboardCommands: Commands {
                 .keyboardShortcut("r", modifiers: [.command, .option])
             Divider()
             Button("Show player") {
-                if model.player.active { withAnimation { model.router.playerExpanded.toggle() } }
+                if model.router.playerExpanded { model.router.dismissPlayerToken += 1 }
+                else if model.player.active { model.router.playerExpanded = true }
             }
             .keyboardShortcut("p", modifiers: [.command, .shift])
-            Button("Close player") { withAnimation { model.router.playerExpanded = false } }
+            Button("Close player") { if model.router.playerExpanded { model.router.dismissPlayerToken += 1 } }
                 .keyboardShortcut(.escape, modifiers: [])
         }
         CommandMenu("Go") {

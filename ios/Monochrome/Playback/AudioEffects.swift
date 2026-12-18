@@ -141,7 +141,8 @@ final class TapProcessor: @unchecked Sendable {
 
     func process(_ abl: UnsafeMutableAudioBufferListPointer, frames: Int) {
         refresh()
-        guard supported, p.active, frames > 0, let first = abl.first?.mData else { return }
+        let capture = SpectrumTap.isOn
+        guard supported, p.active || capture, frames > 0, let first = abl.first?.mData else { return }
         let left = first.assumingMemoryBound(to: Float.self)
         let right: UnsafeMutablePointer<Float>
         let stride: Int
@@ -160,6 +161,8 @@ final class TapProcessor: @unchecked Sendable {
         let direct = p.directGain * crossNorm, cross = p.crossGain * crossNorm
         let mid = p.mid * widthNorm, side = p.side * widthNorm
         let nb = eq ? bandCount : 0
+        defer { if capture { SpectrumTap.write(left: left, right: right, stride: stride, frames: frames, sampleRate: sampleRate) } }
+        guard p.active else { return }
         for f in 0..<frames {
             let i = f * stride
             var l = Double(left[i])
@@ -279,8 +282,12 @@ final class AudioEffects {
 
     func setProfiles(_ p: [EqProfile]) { profiles = p }
 
+    /// Re-sends the DSP parameters (used when Hi-Fi options such as Loudness change).
+    func republish() { publish() }
+
     private func publish() {
-        let p = DspParams(settings)
+        var p = DspParams(settings)
+        HiFiSettings.shared.apply(to: &p)
         dspParams.withLock {
             $0.version += 1
             $0.params = p

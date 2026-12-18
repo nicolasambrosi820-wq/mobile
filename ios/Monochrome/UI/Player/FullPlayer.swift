@@ -65,6 +65,10 @@ struct FullPlayer: View {
     @State private var axis: Axis?
     @State private var swipe = ArtSwipe()
     @State private var artScale: CGFloat = 1
+    @State private var height: CGFloat = 1000
+    @State private var closing = false
+
+    private var progress: CGFloat { min(max(dragY / max(height, 1), 0), 1) }
 
     var body: some View {
         if let track = devices.remoteTrack ?? player.currentTrack {
@@ -83,7 +87,15 @@ struct FullPlayer: View {
                         }
                         Controls()
                         HStack {
-                            ToggleIcon(icon: "quote.bubble", active: router.panel == .lyrics) { switchPanel(.lyrics) }
+                            HStack(spacing: 0) {
+                                ToggleIcon(icon: "quote.bubble", active: router.panel == .lyrics) { switchPanel(.lyrics) }
+                                ToggleIcon(icon: "chart.bar.xaxis", active: HiFiSettings.shared.spectrumInPlayer) {
+                                    withAnimation(.spring(ratio: 0.86, stiffness: 340)) {
+                                        HiFiSettings.shared.spectrumInPlayer.toggle()
+                                        if router.panel != .art { router.panel = .art }
+                                    }
+                                }
+                            }
                             Spacer()
                             PlaybackQuickControls()
                             Spacer()
@@ -105,8 +117,17 @@ struct FullPlayer: View {
                         FloatingArt(track: track, swipe: swipe, ns: ns, compact: router.panel != .art)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: dragY > 0 ? 28 : 0, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: dragY > 0 ? 38 : 0, style: .continuous))
+                .scaleEffect(1 - progress * 0.06, anchor: .top)
                 .offset(y: dragY)
+                .onAppear {
+                    height = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+                    var t = Transaction()
+                    t.disablesAnimations = true
+                    withTransaction(t) { dragY = height }
+                    withAnimation(.spring(ratio: 0.88, stiffness: 260)) { dragY = 0 }
+                }
+                .onChange(of: geo.size.height) { _, h in height = h + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom }
                 .gesture(dragGesture, including: !isWide(geo) && router.panel == .art ? .all : .subviews)
                 .ignoresSafeArea()
             }
@@ -114,7 +135,24 @@ struct FullPlayer: View {
                 withAnimation(.spring(ratio: 0.6, stiffness: 220)) { artScale = on ? 1 : 0.86 }
             }
             .onChange(of: track.id) { _, id in swipe.trackChanged(id) }
+            .onChange(of: router.dismissPlayerToken) { dismiss() }
             .environment(\.artScale, artScale)
+        }
+    }
+
+    /// Slides the player down from wherever the finger left it, then removes it without a second animation.
+    /// (Animating the removal itself forces SwiftUI to snapshot the Metal backdrop, which caused a freeze.)
+    private func dismiss(velocity: CGFloat = 0) {
+        guard !closing else { return }
+        closing = true
+        let remaining = max(height - dragY, 1)
+        let anim = Animation.interpolatingSpring(mass: 1, stiffness: 260, damping: 32, initialVelocity: max(velocity, 0) / remaining)
+        withAnimation(anim, completionCriteria: .logicallyComplete) {
+            dragY = height
+        } completion: {
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { router.playerExpanded = false }
         }
     }
 
@@ -134,6 +172,13 @@ struct FullPlayer: View {
             case .art:
                 VStack(spacing: 0) {
                     ArtPanel(swipe: swipe, ns: ns, compact: false)
+                    if HiFiSettings.shared.spectrumInPlayer, devices.remote == nil {
+                        SpectrumView()
+                            .frame(height: 44)
+                            .padding(.horizontal, 28)
+                            .padding(.top, 10)
+                            .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottom)))
+                    }
                     TitleRow(track: track, ns: ns)
                 }
                 .transition(.asymmetric(
@@ -179,11 +224,10 @@ struct FullPlayer: View {
                 defer { axis = nil }
                 if axis == .horizontal {
                     swipe.end(velocity: v.velocity.width, player: player)
-                } else if dragY > 160 || v.velocity.height > 2200 {
-                    withAnimation(.easeIn(duration: 0.24)) { router.playerExpanded = false }
-                    Task { try? await Task.sleep(for: .milliseconds(300)); dragY = 0 }
+                } else if dragY > 140 || v.velocity.height > 900 {
+                    dismiss(velocity: v.velocity.height)
                 } else {
-                    withAnimation(.spring(ratio: 1, stiffness: 500)) { dragY = 0 }
+                    withAnimation(.spring(ratio: 0.82, stiffness: 420)) { dragY = 0 }
                 }
             }
     }
@@ -201,7 +245,7 @@ private struct TopBar: View {
     var body: some View {
         HStack(spacing: 0) {
             IconButton(icon: "chevron.down", size: 22, color: .white, frame: 48, glass: true) {
-                withAnimation { router.playerExpanded = false }
+                router.dismissPlayerToken += 1
             }
             Button {
                 if let id = track.albumId { router.open(.album(id)) }
@@ -547,6 +591,9 @@ private struct WidePlayer: View {
                             .themedShadow(color: .black.opacity(0.45), radius: 28, y: 14)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
+                    if HiFiSettings.shared.spectrumInPlayer, devices.remote == nil {
+                        SpectrumView().frame(height: 44).padding(.horizontal, 28).padding(.top, 10)
+                    }
                     TitleRow(track: track, ns: wideNs)
                     if let remote = devices.remote {
                         RemoteCard(remote: remote)
@@ -555,7 +602,12 @@ private struct WidePlayer: View {
                     }
                     Controls()
                     HStack {
-                        ToggleIcon(icon: "quote.bubble", active: !showQueue) { select(.lyrics) }
+                        HStack(spacing: 0) {
+                            ToggleIcon(icon: "quote.bubble", active: !showQueue) { select(.lyrics) }
+                            ToggleIcon(icon: "chart.bar.xaxis", active: HiFiSettings.shared.spectrumInPlayer) {
+                                withAnimation(.spring(ratio: 0.86, stiffness: 340)) { HiFiSettings.shared.spectrumInPlayer.toggle() }
+                            }
+                        }
                         Spacer()
                         PlaybackQuickControls()
                         Spacer()

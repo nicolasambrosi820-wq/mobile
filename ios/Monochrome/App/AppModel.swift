@@ -63,6 +63,8 @@ final class Router {
     var tab: Tab = .home
     var paths: [Tab: [Route]] = [.home: [], .search: [], .library: []]
     var playerExpanded = false
+    /// Bump to close the full player with its slide-down animation.
+    var dismissPlayerToken = 0
     var panel: PlayerPanel = .art
     var toast: String?
     var trackMenu: Track?
@@ -76,7 +78,7 @@ final class Router {
     }
 
     func open(_ route: Route) {
-        playerExpanded = false
+        if playerExpanded { dismissPlayerToken += 1 }
         if case .album(let id) = route, isPodcastShowId(id) {
             paths[tab, default: []].append(.podcast(id))
             return

@@ -71,10 +71,7 @@ struct RootView: View {
 
                 if router.playerExpanded, shown {
                     FullPlayer()
-                        .transition(.asymmetric(
-                            insertion: .move(edge: .bottom).combined(with: .opacity).animation(.spring(ratio: 0.9, stiffness: 300)),
-                            removal: .move(edge: .bottom).animation(.easeIn(duration: 0.28))
-                        ))
+                        .transition(.identity)
                         .zIndex(2)
                 }
 
@@ -121,10 +118,7 @@ private struct GlassRoot: View {
 
             if router.playerExpanded, shown {
                 FullPlayer()
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .bottom).combined(with: .opacity).animation(.spring(ratio: 0.9, stiffness: 300)),
-                        removal: .move(edge: .bottom).animation(.easeIn(duration: 0.28))
-                    ))
+                    .transition(.identity)
                     .zIndex(2)
             }
 
