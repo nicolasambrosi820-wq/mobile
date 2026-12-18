@@ -30,13 +30,16 @@ struct PlayerBackground: View {
             case .vinyl: GiantRecord(artwork: artwork, colors: colors, playing: playing)
             case .cover: AnimatedBackdrop(artwork: artwork, accent: colors.first ?? accent, playing: playing)
             }
+            // Plain blending: a blend mode forces an extra off-screen pass on every frame.
             Image(uiImage: Grain.image)
                 .resizable(resizingMode: .tile)
-                .blendMode(.overlay)
-                .opacity(0.09)
+                .opacity(0.05)
                 .allowsHitTesting(false)
             LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.25), .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
         }
+        // Drawn as one flat Metal layer: when iOS zooms the player open or shut it only moves
+        // this picture instead of redrawing gradients and grain on every frame.
+        .drawingGroup()
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.8), value: colors.description)
         .task(id: artwork) {
@@ -66,7 +69,6 @@ private struct LiquidColors: View {
                     colors: [c[0], c[1], c[2], c[3], c[4], c[0], c[2], c[3], c[1]],
                     smoothsColors: true
                 )
-                .blur(radius: 30)
             } else {
                 ZStack {
                     ForEach(0..<min(colors.count, 4), id: \.self) { i in

@@ -308,8 +308,12 @@ private struct EdgeFades: ViewModifier {
                     // size the mini player has (open or folded into the tab bar).
                     GeometryReader { g in
                         let extra = g.safeAreaInsets.bottom
-                        LinearGradient(stops: [.init(color: Mono.black.opacity(0), location: 0), .init(color: Mono.black.opacity(0.8), location: 0.35), .init(color: Mono.black, location: 0.6)], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 70 + extra)
+                        // Starts just above the mini player: no dark band over the page, only
+                        // the strip behind the glass bars goes dark, like Apple Music.
+                        let lead: CGFloat = 20
+                        let edge = lead / max(lead + extra, 1)
+                        LinearGradient(stops: [.init(color: Mono.black.opacity(0), location: 0), .init(color: Mono.black.opacity(0.35), location: edge), .init(color: Mono.black.opacity(0.92), location: edge + (1 - edge) * 0.4), .init(color: Mono.black, location: 1)], startPoint: .top, endPoint: .bottom)
+                            .frame(height: lead + extra)
                             .frame(maxHeight: .infinity, alignment: .bottom)
                             .offset(y: extra)
                     }

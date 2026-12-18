@@ -33,10 +33,10 @@ struct LikedTracksList: View {
             .glassField()
             IconButton(icon: cards ? "list.bullet" : "square.grid.2x2", size: 17, color: Mono.muted, frame: 38) { cards.toggle() }
                 .accessibilityLabel(cards ? String(localized: "List view") : String(localized: "Card view"))
+            downloadButton
         }
         .padding(.horizontal, 20)
-        .padding(.bottom, 4)
-        downloadAll
+        .padding(.bottom, 6)
         if shown.isEmpty {
             Text("No matching songs").mono(.bodyMedium).foregroundStyle(Mono.muted).frame(maxWidth: .infinity).padding(.vertical, 32)
         } else if cards {
@@ -54,6 +54,26 @@ struct LikedTracksList: View {
                 TrackRow(track: t) { player.play(shown, start: i, from: String(localized: "Liked Tracks")) }
             }
         }
+    }
+
+    /// Download all, as one small icon next to the search instead of a row of its own.
+    private var downloadButton: some View {
+        let status = downloads.status(tracks)
+        let icon: String = switch status {
+        case .done: "arrow.down.circle.fill"
+        case .active: "stop.circle"
+        case .none, .partial: "arrow.down.circle"
+        }
+        return IconButton(icon: icon, size: 18, color: status == .done ? Mono.text : Mono.muted, frame: 38) {
+            switch status {
+            case .done: router.showToast(String(localized: "All liked songs are downloaded"))
+            case .active: downloads.cancelOrRemove(tracks)
+            case .none, .partial:
+                downloads.download(tracks)
+                router.showToast(String(localized: "Downloading \(tracks.filter(\.playable).count) songs"))
+            }
+        }
+        .accessibilityLabel(String(localized: "Download all"))
     }
 
     @ViewBuilder private var downloadAll: some View {

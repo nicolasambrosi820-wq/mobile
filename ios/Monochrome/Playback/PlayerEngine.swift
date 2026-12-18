@@ -427,14 +427,21 @@ final class PlayerEngine {
         return info
     }
 
+    /// FLAC streams often have no seek table, so AVFoundation guesses where a time is in the file:
+    /// after a seek (tapping a lyric line, dragging the bar) the audio lands seconds away from the
+    /// time it reports and the lyrics run out of sync. Precise timing makes it find the exact spot.
+    nonisolated static func preciseAsset(_ url: URL) -> AVURLAsset {
+        AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+    }
+
     private func makeItem(_ info: StreamInfo, for item: QueueItem) -> AVPlayerItem {
         let asset: AVURLAsset
         if Net.fallback, let loader = CoreAssetLoader(source: info.url) {
-            asset = AVURLAsset(url: loader.assetURL)
+            asset = Self.preciseAsset(loader.assetURL)
             asset.resourceLoader.setDelegate(loader, queue: loader.queue)
             loaders[item.id] = loader
         } else {
-            asset = warmAssets.removeValue(forKey: info.url) ?? AVURLAsset(url: info.url)
+            asset = warmAssets.removeValue(forKey: info.url) ?? Self.preciseAsset(info.url)
         }
         let av = AVPlayerItem(asset: asset)
         av.preferredForwardBufferDuration = 30
@@ -561,7 +568,7 @@ final class PlayerEngine {
                 guard let self, !Task.isCancelled else { return }
                 guard let info = try? await self.resolve(t), !info.isLocal, !Net.fallback else { continue }
                 if self.warmAssets[info.url] == nil {
-                    let asset = AVURLAsset(url: info.url)
+                    let asset = Self.preciseAsset(info.url)
                     _ = try? await asset.load(.isPlayable, .duration)
                     guard !Task.isCancelled else { return }
                     self.warmAssets[info.url] = asset

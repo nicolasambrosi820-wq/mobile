@@ -337,7 +337,13 @@ private struct FloatingArt: View {
                     }
                 }
                 PlayerCover(track: shown, radius: radius, compact: compact)
-                .themedShadow(color: .black.opacity(compact ? 0.25 : 0.45), radius: compact ? 8 : 28, y: compact ? 4 : 14)
+                // Shadow from a plain shape behind the cover: much cheaper to move than one
+                // traced around the picture, so the zoom open/close stays smooth.
+                .background {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .fill(.black)
+                        .shadow(color: .black.opacity(compact ? 0.25 : 0.45), radius: compact ? 8 : 28, y: compact ? 4 : 14)
+                }
                 .offset(x: swipe.offset)
             }
             .frame(width: g.size.width, height: g.size.height)
@@ -601,7 +607,11 @@ private struct WidePlayer: View {
                         let side = max(0, min(g.size.width - 32, g.size.height - 8)) * scale
                         PlayerCover(track: track, radius: Appearance.shared.squareCovers ? 0 : 12, compact: false)
                             .frame(width: side, height: side)
-                            .themedShadow(color: .black.opacity(0.45), radius: 28, y: 14)
+                            .background {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(.black)
+                                    .shadow(color: .black.opacity(0.45), radius: 28, y: 14)
+                            }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     if HiFiSettings.shared.spectrumInPlayer, devices.remote == nil {
