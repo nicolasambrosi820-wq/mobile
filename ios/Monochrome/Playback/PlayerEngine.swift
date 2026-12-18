@@ -365,6 +365,7 @@ final class PlayerEngine {
         setAnchor(ms, rate: 0)
         library.recordPlay(item.track)
         updateNowPlaying()
+        prefetchNeighbourArtwork()
         if play { Audio.activate() }
         connectEvent?(play)
         prepareTask = Task { [weak self] in
@@ -750,7 +751,7 @@ final class PlayerEngine {
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
         if let a = t.albumTitle { info[MPMediaItemPropertyAlbumTitle] = a }
-        if let url = t.artwork, url != nowPlayingArtworkURL, let img = ImagePipeline.cached(url, pixels: 640) {
+        if let url = t.artwork, url != nowPlayingArtworkURL, let img = Self.anyCachedCover(url) {
             // Already in memory (prefetched with the neighbours): swap instantly, no empty square.
             nowPlayingArtworkURL = url
             nowPlayingArtwork = .make(img)
@@ -762,9 +763,9 @@ final class PlayerEngine {
             if url != pendingArtworkURL {
                 // Not cached yet: hold the lock-screen update briefly instead of flashing a blank cover.
                 pendingArtworkURL = url
-                artworkHoldUntil = Date().addingTimeInterval(0.35)
+                artworkHoldUntil = Date().addingTimeInterval(2)
                 Task {
-                    try? await Task.sleep(for: .milliseconds(360))
+                    try? await Task.sleep(for: .milliseconds(2050))
                     if self.pendingArtworkURL == url { self.updateNowPlaying() }
                 }
                 Task {
@@ -789,12 +790,20 @@ final class PlayerEngine {
 
     /// Loads the covers of the songs around the current one, so skipping shows them at once.
     func prefetchNeighbourArtwork() {
+        guard !items.isEmpty else { return }
         var urls: [String] = []
-        if let n = nextIndex, let u = items[n].track.artwork { urls.append(u) }
-        if let p = previousIndex, let u = items[p].track.artwork { urls.append(u) }
-        for u in urls where ImagePipeline.cached(u, pixels: 640) == nil {
+        for d in [1, 2, 3, -1, -2] {
+            let i = index + d
+            if i >= 0, i < items.count, let u = items[i].track.artwork { urls.append(u) }
+        }
+        for u in urls where Self.anyCachedCover(u) == nil {
             Task { _ = await ImagePipeline.shared.image(u, pixels: 640) }
         }
+    }
+
+    /// The cover at lock-screen size, or a bigger one already in memory.
+    static func anyCachedCover(_ url: String) -> UIImage? {
+        ImagePipeline.cached(url, pixels: 640) ?? ImagePipeline.cached(url, pixels: 1200)
     }
 }
 
