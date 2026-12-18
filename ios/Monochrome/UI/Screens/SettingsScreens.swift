@@ -684,6 +684,7 @@ private struct ClearCloudSheet: View {
 
 /// Hi-Fi: Loudness, spectrum analyzer and the signal path.
 struct HiFiSettingsScreen: View {
+    @AppStorage("hifi.outputBadge") private var outputBadge = true
     @Environment(PlayerEngine.self) private var player
     @State private var hifi = HiFiSettings.shared
     @State private var signalPath = false
@@ -721,6 +722,11 @@ struct HiFiSettingsScreen: View {
                 GroupTitle(title: "Spectrum analyzer")
                 SettingRow(title: String(localized: "Show in player"), subtitle: String(localized: "Frequency bars under the cover while music plays"), action: { hifi.spectrumInPlayer.toggle() }) {
                     Toggle("", isOn: $hifi.spectrumInPlayer).labelsHidden().toggleStyle(MonoToggleStyle())
+                }
+                GroupDivider()
+                GroupTitle(title: "Wireless headphones")
+                SettingRow(title: String(localized: "Show what reaches the headphones"), subtitle: String(localized: "With AirPods or Bluetooth headphones, shows codec, KB/s, bits and kHz under the progress bar"), action: { outputBadge.toggle() }) {
+                    Toggle("", isOn: $outputBadge).labelsHidden().toggleStyle(MonoToggleStyle())
                 }
                 GroupDivider()
                 GroupTitle(title: "Signal path")

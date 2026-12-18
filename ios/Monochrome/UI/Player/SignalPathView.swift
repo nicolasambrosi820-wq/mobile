@@ -40,6 +40,12 @@ struct SignalPathView: View {
                     }
                     .padding(20)
 
+                    let _ = OutputMonitor.shared.tick
+                    let link = OutputLink.current(probe: player.probe)
+                    if link.isWireless {
+                        OutputLinkCard(link: link, probe: player.probe)
+                    }
+
                     ForEach(Array(stages.enumerated()), id: \.element.id) { i, s in
                         HStack(alignment: .top, spacing: 14) {
                             VStack(spacing: 0) {
@@ -181,6 +187,17 @@ struct SignalPathView: View {
         let route = session.currentRoute.outputs.map(\.portName).joined(separator: ", ")
         let outRate = session.sampleRate
         let resampled = probe?.sampleRate.map { abs(Double($0) - outRate) > 1 } ?? false
+        let link = OutputLink.current(probe: probe)
+        if link.isWireless && !link.lossless {
+            out.append(Stage(
+                icon: "headphones",
+                title: link.name,
+                detail: "\(link.codec) · ~\(link.kbps) kbps (~\(Int(link.kBytesPerSecond)) KB/s) · " + String(format: "%.1f kHz", link.sampleRate / 1000) + " · " + link.bits,
+                alters: true,
+                fix: String(localized: "Bluetooth always compresses the audio. For lossless, use wired headphones or a USB DAC.")
+            ))
+            return out
+        }
         out.append(Stage(
             icon: "hifispeaker",
             title: route.isEmpty ? String(localized: "Output") : route,

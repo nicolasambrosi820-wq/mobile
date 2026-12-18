@@ -24,6 +24,9 @@ struct SeekBar: View {
                     .environment(\.layoutDirection, .leftToRight)
                     QualityBadge()
                 }
+                OutputLinkBadge()
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 2)
             }
             .padding(.horizontal, 28)
             .padding(.vertical, 4)
