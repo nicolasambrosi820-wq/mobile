@@ -20,7 +20,7 @@ struct LibraryScreen: View {
             .padding(.bottom, 4)
             PinnedRow()
             GeometryReader { g in
-                if g.size.width >= 900 {
+                if g.size.width >= 680 {
                     HStack(spacing: 0) {
                         sideList
                             .frame(width: 260)

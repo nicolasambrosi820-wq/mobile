@@ -97,7 +97,6 @@ struct FullPlayer: View {
                                 }
                             }
                             Spacer()
-                            PlaybackQuickControls()
                             Spacer()
                             HStack(spacing: 0) {
                                 DevicesButton()
@@ -609,7 +608,6 @@ private struct WidePlayer: View {
                             }
                         }
                         Spacer()
-                        PlaybackQuickControls()
                         Spacer()
                         HStack(spacing: 0) {
                             DevicesButton()
