@@ -67,6 +67,7 @@ final class PlayerEngine {
     @ObservationIgnored private var autoFailedFor: String?
     @ObservationIgnored private var streams: [String: StreamInfo] = [:]
     /// Assets opened ahead of time (keyed by stream URL) so a song starts without waiting.
+    @ObservationIgnored private var warmAssets: [URL: AVURLAsset] = [:]
     @ObservationIgnored private var warmTask: Task<Void, Never>?
     @ObservationIgnored private var itemStreams: [UUID: StreamInfo] = [:]
     @ObservationIgnored private var retries: [String: Int] = [:]
@@ -426,21 +427,14 @@ final class PlayerEngine {
         return info
     }
 
-    /// FLAC streams often have no seek table, so AVFoundation guesses where a time is in the file:
-    /// after a seek the audio lands seconds away from the time it reports and the lyrics drift.
-    /// Precise timing makes it find the exact spot.
-    nonisolated static func preciseAsset(_ url: URL) -> AVURLAsset {
-        AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
-    }
-
     private func makeItem(_ info: StreamInfo, for item: QueueItem) -> AVPlayerItem {
         let asset: AVURLAsset
         if Net.fallback, let loader = CoreAssetLoader(source: info.url) {
-            asset = Self.preciseAsset(loader.assetURL)
+            asset = AVURLAsset(url: loader.assetURL)
             asset.resourceLoader.setDelegate(loader, queue: loader.queue)
             loaders[item.id] = loader
         } else {
-            asset = Self.preciseAsset(info.url)
+            asset = warmAssets.removeValue(forKey: info.url) ?? AVURLAsset(url: info.url)
         }
         let av = AVPlayerItem(asset: asset)
         av.preferredForwardBufferDuration = 30
@@ -565,9 +559,18 @@ final class PlayerEngine {
         warmTask = Task { [weak self] in
             for t in targets {
                 guard let self, !Task.isCancelled else { return }
-                // Only fetch the stream links ahead of time. Reusing half-loaded audio files made
-                // seeking land in the wrong place (lyrics out of sync after tapping a line).
-                _ = try? await self.resolve(t)
+                guard let info = try? await self.resolve(t), !info.isLocal, !Net.fallback else { continue }
+                if self.warmAssets[info.url] == nil {
+                    let asset = AVURLAsset(url: info.url)
+                    _ = try? await asset.load(.isPlayable, .duration)
+                    guard !Task.isCancelled else { return }
+                    self.warmAssets[info.url] = asset
+                }
+            }
+            guard let self else { return }
+            // Keep only what is still near the current song.
+            if self.warmAssets.count > 6 {
+                for k in self.warmAssets.keys.prefix(self.warmAssets.count - 6) { self.warmAssets.removeValue(forKey: k) }
             }
         }
     }
@@ -957,15 +960,6 @@ enum Audio {
 
     static func activate() {
         try? AVAudioSession.sharedInstance().setActive(true)
-    }
-
-    /// Asks iOS to run the output (DAC, HDMI receiver) at the song's own sample rate, so it isn't resampled.
-    /// iOS only honours it when the connected device accepts that rate; otherwise it keeps its default.
-    static func matchRate(_ rate: Int?) {
-        guard let rate, rate > 0 else { return }
-        let s = AVAudioSession.sharedInstance()
-        guard abs(s.sampleRate - Double(rate)) > 1 else { return }
-        try? s.setPreferredSampleRate(Double(rate))
     }
 }
 

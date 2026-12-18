@@ -626,24 +626,7 @@ impl LyricsApi {
             return Ok(None);
         };
         let Ok(Value::Array(results)) = serde_json::from_str::<Value>(&body) else { return Ok(None) };
-        // Pick the version whose length matches this recording: lyrics timed for a radio edit, live or
-        // remaster of a different length start in sync and drift further apart as the song goes on.
-        let target = track.duration_ms as f64 / 1000.0;
-        let off = |r: &Obj| -> f64 {
-            let d = double_of(r, "duration").unwrap_or(0.0);
-            if target <= 0.0 || d <= 0.0 { 0.0 } else { (d - target).abs() }
-        };
-        let close = |r: &Obj| off(r) <= 3.0;
-        let synced_ok = |r: &Obj| str_of(r, "syncedLyrics").is_some() && close(r);
-        let best = objects(&results)
-            .filter(|r| synced_ok(r))
-            .min_by(|a, b| off(a).partial_cmp(&off(b)).unwrap_or(std::cmp::Ordering::Equal))
-            // No version of the same length: fall back to the old behaviour (first timed result),
-            // which is usually right, then to any result.
-            .or_else(|| objects(&results).find(|r| str_of(r, "syncedLyrics").is_some()))
-            .or_else(|| objects(&results).next())
-            .cloned();
-        let best = best.as_ref();
+        let best = objects(&results).find(|r| str_of(r, "syncedLyrics").is_some()).or_else(|| objects(&results).next());
         Ok(best
             .filter(|o| match from_lrclib(o) {
                 Some(l) if l.instrumental => norm(&content_of(o, "trackName").unwrap_or_default()) == norm(title),
