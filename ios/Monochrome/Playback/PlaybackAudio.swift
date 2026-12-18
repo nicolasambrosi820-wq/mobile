@@ -174,5 +174,6 @@ final class PlaybackAudio {
     let sleep = SleepTimer()
     var gain: Double = 1
     var fade: Crossfade?
-    lazy var preloading = settings.gapless || settings.crossfade
+    /// The next song is always buffered in advance so it starts instantly.
+    lazy var preloading = true
 }

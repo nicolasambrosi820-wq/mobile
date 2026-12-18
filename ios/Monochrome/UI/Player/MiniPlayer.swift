@@ -45,7 +45,7 @@ struct MiniPlayer: View {
                         ZStack {
                             Spinner(color: .white.opacity(0.5), lineWidth: 2)
                                 .frame(width: 36, height: 36)
-                                .opacity(player.buffering && player.playWhenReady ? 1 : 0)
+                                .opacity(player.slowLoading ? 1 : 0)
                             PlayPauseIcon(playing: devices.remote?.playing ?? player.playWhenReady, color: .white, size: minimal ? 20 : 24)
                         }
                         .frame(width: minimal ? 40 : 48, height: minimal ? 40 : 48)
@@ -153,7 +153,7 @@ struct AccessoryPlayer: View {
                     ZStack {
                         Spinner(color: Mono.muted, lineWidth: 2)
                             .frame(width: 28, height: 28)
-                            .opacity(player.buffering && player.playWhenReady ? 1 : 0)
+                            .opacity(player.slowLoading ? 1 : 0)
                         PlayPauseIcon(playing: devices.remote?.playing ?? player.playWhenReady, color: Mono.text, size: 20)
                     }
                     .frame(width: 38, height: 38)

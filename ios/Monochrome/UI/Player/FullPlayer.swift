@@ -537,8 +537,8 @@ private struct PlayButton: View {
                 Color.clear.glassPlay()
                 Spinner(color: .white.opacity(0.35), lineWidth: 3)
                     .frame(width: 70, height: 70)
-                    .opacity(player.buffering && player.playWhenReady ? 1 : 0)
-                    .animation(.easeInOut(duration: 0.25), value: player.buffering && player.playWhenReady)
+                    .opacity(player.slowLoading ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.25), value: player.slowLoading)
                 PlayPauseIcon(playing: playing, color: .white, size: 36)
             }
             .frame(width: 80, height: 80)

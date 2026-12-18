@@ -22,7 +22,22 @@ final class PlayerEngine {
     private(set) var index = 0
     private(set) var playWhenReady = false
     private(set) var isPlaying = false
-    private(set) var buffering = false
+    private(set) var buffering = false {
+        didSet { if buffering != oldValue { scheduleSpinner() } }
+    }
+    /// True only when loading has lasted a while, so the spinner doesn't flash on every short buffer.
+    private(set) var slowLoading = false
+    @ObservationIgnored private var spinnerTask: Task<Void, Never>?
+
+    private func scheduleSpinner() {
+        spinnerTask?.cancel()
+        guard buffering else { slowLoading = false; return }
+        spinnerTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            guard let self, !Task.isCancelled, self.buffering, self.playWhenReady else { return }
+            self.slowLoading = true
+        }
+    }
     private(set) var shuffle = false
     private(set) var repeatMode: RepeatMode = .off
     private(set) var durationMs: Int64 = 0
@@ -51,6 +66,9 @@ final class PlayerEngine {
     @ObservationIgnored private var autoTask: Task<Void, Never>?
     @ObservationIgnored private var autoFailedFor: String?
     @ObservationIgnored private var streams: [String: StreamInfo] = [:]
+    /// Assets opened ahead of time (keyed by stream URL) so a song starts without waiting.
+    @ObservationIgnored private var warmAssets: [URL: AVURLAsset] = [:]
+    @ObservationIgnored private var warmTask: Task<Void, Never>?
     @ObservationIgnored private var itemStreams: [UUID: StreamInfo] = [:]
     @ObservationIgnored private var retries: [String: Int] = [:]
     @ObservationIgnored private var reported: Set<String> = []
@@ -401,7 +419,7 @@ final class PlayerEngine {
             asset.resourceLoader.setDelegate(loader, queue: loader.queue)
             loaders[item.id] = loader
         } else {
-            asset = AVURLAsset(url: info.url)
+            asset = warmAssets.removeValue(forKey: info.url) ?? AVURLAsset(url: info.url)
         }
         let av = AVPlayerItem(asset: asset)
         av.preferredForwardBufferDuration = 30
@@ -512,7 +530,36 @@ final class PlayerEngine {
         updateNowPlaying()
     }
 
+    /// Resolves and opens the songs around the current one (next two, previous one) in the background,
+    /// so skipping, going back or starting a song you just tapped begins right away.
+    private func warmNeighbours() {
+        warmTask?.cancel()
+        guard !items.isEmpty, !downloads.offline else { return }
+        var targets: [Track] = []
+        if let n = nextIndex { targets.append(items[n].track) }
+        if let n = nextIndex, n + 1 < items.count, n + 1 != index { targets.append(items[n + 1].track) }
+        if let p = previousIndex { targets.append(items[p].track) }
+        warmTask = Task { [weak self] in
+            for t in targets {
+                guard let self, !Task.isCancelled else { return }
+                guard let info = try? await self.resolve(t), !info.isLocal, !Net.fallback else { continue }
+                if self.warmAssets[info.url] == nil {
+                    let asset = AVURLAsset(url: info.url)
+                    _ = try? await asset.load(.isPlayable, .duration)
+                    guard !Task.isCancelled else { return }
+                    self.warmAssets[info.url] = asset
+                }
+            }
+            guard let self else { return }
+            // Keep only what is still near the current song.
+            if self.warmAssets.count > 6 {
+                for k in self.warmAssets.keys.prefix(self.warmAssets.count - 6) { self.warmAssets.removeValue(forKey: k) }
+            }
+        }
+    }
+
     private func preloadNext() {
+        warmNeighbours()
         preloadTask?.cancel()
         let queued = player.items()
         for extra in queued.dropFirst() { player.remove(extra) }
@@ -749,7 +796,7 @@ extension PlayerEngine {
         loaded.values.forEach { $0.audioTimePitchAlgorithm = s.pitchAlgorithm }
         if !s.crossfade { finishCrossfade() }
         refreshGain()
-        let preload = s.gapless || s.crossfade
+        let preload = true
         if preload != audio.preloading {
             audio.preloading = preload
             preloadNext()
