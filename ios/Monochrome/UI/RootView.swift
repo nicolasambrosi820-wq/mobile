@@ -304,10 +304,16 @@ private struct EdgeFades: ViewModifier {
                     .allowsHitTesting(false)
                 }
                 .overlay(alignment: .bottom) {
-                    LinearGradient(stops: [.init(color: Mono.black.opacity(0), location: 0), .init(color: Mono.black.opacity(0.75), location: 0.45), .init(color: Mono.black, location: 1)], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 150)
-                        .ignoresSafeArea(edges: .bottom)
-                        .allowsHitTesting(false)
+                    // Covers the whole strip under the bars, down to the screen edge, whatever
+                    // size the mini player has (open or folded into the tab bar).
+                    GeometryReader { g in
+                        let extra = g.safeAreaInsets.bottom
+                        LinearGradient(stops: [.init(color: Mono.black.opacity(0), location: 0), .init(color: Mono.black.opacity(0.8), location: 0.35), .init(color: Mono.black, location: 0.6)], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 70 + extra)
+                            .frame(maxHeight: .infinity, alignment: .bottom)
+                            .offset(y: extra)
+                    }
+                    .allowsHitTesting(false)
                 }
         } else {
             content
