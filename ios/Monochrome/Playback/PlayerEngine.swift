@@ -67,7 +67,6 @@ final class PlayerEngine {
     @ObservationIgnored private var autoFailedFor: String?
     @ObservationIgnored private var streams: [String: StreamInfo] = [:]
     /// Assets opened ahead of time (keyed by stream URL) so a song starts without waiting.
-    @ObservationIgnored private var warmAssets: [URL: AVURLAsset] = [:]
     @ObservationIgnored private var warmTask: Task<Void, Never>?
     @ObservationIgnored private var itemStreams: [UUID: StreamInfo] = [:]
     @ObservationIgnored private var retries: [String: Int] = [:]
@@ -396,7 +395,7 @@ final class PlayerEngine {
                 self.preloadNext()
                 guard !info.isLocal else { return }
                 let probe = await self.data.probe(info, trackId: item.track.id)
-                if self.current?.id == item.id { self.probe = probe; Audio.matchRate(probe?.sampleRate) }
+                if self.current?.id == item.id { self.probe = probe }
             } catch is CancellationError {
             } catch {
                 guard !Task.isCancelled, self.current?.id == item.id else { return }
@@ -441,7 +440,7 @@ final class PlayerEngine {
             asset.resourceLoader.setDelegate(loader, queue: loader.queue)
             loaders[item.id] = loader
         } else {
-            asset = warmAssets.removeValue(forKey: info.url) ?? Self.preciseAsset(info.url)
+            asset = Self.preciseAsset(info.url)
         }
         let av = AVPlayerItem(asset: asset)
         av.preferredForwardBufferDuration = 30
@@ -566,18 +565,9 @@ final class PlayerEngine {
         warmTask = Task { [weak self] in
             for t in targets {
                 guard let self, !Task.isCancelled else { return }
-                guard let info = try? await self.resolve(t), !info.isLocal, !Net.fallback else { continue }
-                if self.warmAssets[info.url] == nil {
-                    let asset = Self.preciseAsset(info.url)
-                    _ = try? await asset.load(.isPlayable, .duration)
-                    guard !Task.isCancelled else { return }
-                    self.warmAssets[info.url] = asset
-                }
-            }
-            guard let self else { return }
-            // Keep only what is still near the current song.
-            if self.warmAssets.count > 6 {
-                for k in self.warmAssets.keys.prefix(self.warmAssets.count - 6) { self.warmAssets.removeValue(forKey: k) }
+                // Only fetch the stream links ahead of time. Reusing half-loaded audio files made
+                // seeking land in the wrong place (lyrics out of sync after tapping a line).
+                _ = try? await self.resolve(t)
             }
         }
     }
@@ -684,7 +674,7 @@ final class PlayerEngine {
         if let info = stream, !info.isLocal {
             Task {
                 let p = await data.probe(info, trackId: item.track.id)
-                if current?.id == uid { probe = p; Audio.matchRate(p?.sampleRate) }
+                if current?.id == uid { probe = p }
             }
         }
         preloadNext()
