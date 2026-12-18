@@ -92,7 +92,7 @@ enum SpectrumTap {
 
     /// Called from the audio tap. Never blocks: skips the buffer if the UI is reading.
     static func write(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, stride: Int, frames: Int, sampleRate: Double) {
-        _ = ring.withLockIfAvailable { r in
+        _ = ring.withLockIfAvailableUnchecked { r in
             r.sampleRate = sampleRate
             r.lastWrite = CACurrentMediaTime()
             var w = r.write

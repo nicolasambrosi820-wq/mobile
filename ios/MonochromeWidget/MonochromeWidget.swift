@@ -5,12 +5,13 @@ import WidgetKit
 struct NowPlayingEntry: TimelineEntry {
     let date: Date
     let snapshot: NowPlayingSnapshot?
-    let artwork: UIImage?
+    let artworkData: Data?
+    var artwork: UIImage? { artworkData.flatMap(UIImage.init(data:)) }
 }
 
 struct NowPlayingProvider: TimelineProvider {
     func placeholder(in context: Context) -> NowPlayingEntry {
-        NowPlayingEntry(date: .now, snapshot: NowPlayingSnapshot(title: "Monochrome", artist: "—", playing: false), artwork: nil)
+        NowPlayingEntry(date: .now, snapshot: NowPlayingSnapshot(title: "Monochrome", artist: "—", playing: false), artworkData: nil)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (NowPlayingEntry) -> Void) {
@@ -23,11 +24,11 @@ struct NowPlayingProvider: TimelineProvider {
 
     private func current() -> NowPlayingEntry {
         let snap = NowPlayingShared.load()
-        var art: UIImage?
-        if snap?.artworkKey != nil, let url = NowPlayingShared.artworkURL, let img = UIImage(contentsOfFile: url.path) {
-            art = img
+        var art: Data?
+        if snap?.artworkKey != nil, let url = NowPlayingShared.artworkURL {
+            art = try? Data(contentsOf: url)
         }
-        return NowPlayingEntry(date: .now, snapshot: snap, artwork: art)
+        return NowPlayingEntry(date: .now, snapshot: snap, artworkData: art)
     }
 }
 

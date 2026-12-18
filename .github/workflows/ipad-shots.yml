@@ -17,7 +17,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
+        include:
+          - os: macos-15
+            device: iPad
+          - os: macos-26
+            device: iPhone
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -51,7 +55,9 @@ jobs:
           udid=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
           d=json.load(sys.stdin)['devices']
-          c=[(r,x) for r,l in d.items() if 'iOS' in r for x in l if 'iPad Pro' in x['name'] and '13' in x['name']] or [(r,x) for r,l in d.items() if 'iOS' in r for x in l if 'iPad' in x['name']]
+          want='${{ matrix.device }}'
+          pref='iPad Pro' if want=='iPad' else 'iPhone 1'
+          c=[(r,x) for r,l in d.items() if 'iOS' in r for x in l if x['name'].startswith(pref) and 'Pro' in x['name'] and 'Max' not in x['name']] or [(r,x) for r,l in d.items() if 'iOS' in r for x in l if x['name'].startswith(want)]
           c.sort(key=lambda t:t[0]); print(c[-1][1]['udid'])")
           echo "Simulator: $udid"
           xcrun simctl boot "$udid" || true
@@ -69,6 +75,6 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/shots"
           ls *.png
-          tag="shots-${{ github.run_number }}-${{ matrix.os }}"
+          tag="shots-${{ github.run_number }}-${{ matrix.device }}"
           gh release create "$tag" *.png -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "Screenshot iPad (${{ matrix.os }})" --notes "Screenshot dal simulatore iPad."
+            --title "Screenshot ${{ matrix.device }}" --notes "Screenshot dal simulatore iPad."

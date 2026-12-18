@@ -186,7 +186,42 @@ final class AppModel {
         started = true
         Audio.configure()
         if ProcessInfo.processInfo.arguments.contains("-MonoDemoChallenge") { session.showDemoFailure() }
+        runDemoArguments()
         await account.restore()
+    }
+
+    /// Screenshot/demo hooks used by UI tests: -MonoDemoPlay <query>, -MonoDemoExpand, -MonoDemoRoute <wrapped|hifi|library>, -MonoDemoSpectrum.
+    private func runDemoArguments() {
+        let args = ProcessInfo.processInfo.arguments
+        func value(_ key: String) -> String? {
+            guard let i = args.firstIndex(of: key), i + 1 < args.count else { return nil }
+            return args[i + 1]
+        }
+        if args.contains("-MonoDemoSpectrum") { HiFiSettings.shared.spectrumInPlayer = true }
+        if let route = value("-MonoDemoRoute") {
+            switch route {
+            case "wrapped": router.open(.wrapped)
+            case "hifi": router.open(.settings)
+            case "library": router.tab = .library
+            default: break
+            }
+        }
+        if let q = value("-MonoDemoPlay") {
+            Task { @MainActor in
+                for _ in 0..<3 {
+                    if let tracks = try? await data.search(q).tracks, !tracks.isEmpty {
+                        tracks.prefix(5).forEach { PlayLog.shared.record($0) }
+                        player.play(Array(tracks.prefix(10)), from: q)
+                        if args.contains("-MonoDemoExpand") {
+                            try? await Task.sleep(for: .seconds(2))
+                            router.playerExpanded = true
+                        }
+                        return
+                    }
+                    try? await Task.sleep(for: .seconds(3))
+                }
+            }
+        }
     }
 
     func updateAccent(for artwork: String?) async {

@@ -70,6 +70,7 @@ struct SettingsScreen: View {
     @State private var editingAPI = false
     @State private var removingDownloads = false
     @State private var scrobbling = false
+    @State private var spotifyImport = false
 
     var body: some View {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -148,6 +149,9 @@ struct SettingsScreen: View {
                 }
                 GroupDivider()
                 GroupTitle(title: "Library")
+                SettingRow(title: String(localized: "Import from Spotify"), subtitle: String(localized: "Bring your liked songs and playlists over in one go"), action: { spotifyImport = true }) {
+                    Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Mono.faint)
+                }
                 SettingRow(title: String(localized: "Home page"), subtitle: String(localized: "Choose what shows on Home"), action: { router.open(.homeSettings) }) {
                     Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Mono.faint)
                 }
@@ -205,6 +209,7 @@ struct SettingsScreen: View {
                 Color.clear.frame(height: 24)
             }
         }
+        .sheet(isPresented: $spotifyImport) { SpotifyImportSheet() }
         .background(Mono.black)
         .nativeNav("Settings")
         .task { cacheBytes = await ImagePipeline.shared.diskUsage }
