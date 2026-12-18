@@ -1,3 +1,4 @@
+import UIKit
 import SwiftUI
 
 extension EnvironmentValues {
@@ -90,4 +91,43 @@ extension View {
             .navigationBarTitleDisplayMode(large ? .large : .inline)
             .toolbar(.visible, for: .navigationBar)
     }
+}
+
+
+extension View {
+    /// Glass disc that lights up when the option is on.
+    @ViewBuilder func glassToggle(_ on: Bool) -> some View {
+        if #available(iOS 26, *), ThemeLook.blur {
+            glassEffect(on ? .regular.tint(.white.opacity(0.28)).interactive() : .regular.interactive(), in: .circle)
+        } else {
+            background(.white.opacity(on ? 0.22 : 0.08), in: Circle())
+        }
+    }
+
+    /// White "liquid glass" disc for the main play button.
+    @ViewBuilder func glassPlay() -> some View {
+        if #available(iOS 26, *), ThemeLook.blur {
+            glassEffect(.regular.tint(.white.opacity(0.92)).interactive(), in: .circle)
+        } else {
+            background(Color.white, in: Circle())
+        }
+    }
+}
+
+/// Light haptic feedback, shared across the app.
+@MainActor
+enum Haptics {
+    private static let light = UIImpactFeedbackGenerator(style: .light)
+    private static let soft = UIImpactFeedbackGenerator(style: .soft)
+    private static let rigid = UIImpactFeedbackGenerator(style: .rigid)
+    private static let notify = UINotificationFeedbackGenerator()
+    private static let select = UISelectionFeedbackGenerator()
+
+    static var enabled: Bool { UserDefaults.standard.object(forKey: "haptics.enabled") as? Bool ?? true }
+
+    static func tap() { if enabled { light.impactOccurred() } }
+    static func tick() { if enabled { select.selectionChanged() } }
+    static func soft(_ intensity: CGFloat = 0.7) { if enabled { soft.impactOccurred(intensity: intensity) } }
+    static func thunk() { if enabled { rigid.impactOccurred(intensity: 0.9) } }
+    static func success() { if enabled { notify.notificationOccurred(.success) } }
 }

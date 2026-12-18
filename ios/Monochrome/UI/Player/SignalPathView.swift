@@ -6,12 +6,16 @@ struct SignalPathView: View {
     @Environment(PlayerEngine.self) private var player
     @Environment(\.dismiss) private var dismiss
 
+    enum FixLink { case playback, effects, hifi }
+
     private struct Stage: Identifiable {
         let id = UUID()
         let icon: String
         let title: String
         let detail: String
         let alters: Bool
+        var fix: String? = nil
+        var link: FixLink? = nil
     }
 
     var body: some View {
@@ -54,6 +58,32 @@ struct SignalPathView: View {
                                 Text(s.title).mono(.titleMedium).foregroundStyle(Mono.text)
                                 Text(s.detail).mono(.bodySmall).foregroundStyle(Mono.muted)
                                     .fixedSize(horizontal: false, vertical: true)
+                                if s.alters, let fix = s.fix {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Label(fix, systemImage: "wrench.and.screwdriver")
+                                            .mono(.bodySmall)
+                                            .foregroundStyle(Mono.text)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        if let link = s.link {
+                                            NavigationLink(value: link) {
+                                                HStack(spacing: 4) {
+                                                    Text("Fix it")
+                                                    Image(systemName: "chevron.forward").font(.system(size: 10, weight: .bold))
+                                                }
+                                                .mono(.labelMedium)
+                                                .foregroundStyle(Mono.onText)
+                                                .padding(.horizontal, 12)
+                                                .frame(height: 30)
+                                                .background(Capsule().fill(Color.orange))
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                    .padding(10)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.orange.opacity(0.10)))
+                                    .padding(.top, 6)
+                                }
                             }
                             .padding(.top, 2)
                             .padding(.bottom, 12)
@@ -68,6 +98,13 @@ struct SignalPathView: View {
                 }
             }
             .background(Mono.black)
+            .navigationDestination(for: FixLink.self) { link in
+                switch link {
+                case .playback: PlaybackSettingsScreen()
+                case .effects: AudioEffectsScreen()
+                case .hifi: HiFiSettingsScreen()
+                }
+            }
             .navigationTitle(String(localized: "Signal path"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -100,36 +137,44 @@ struct SignalPathView: View {
             icon: stream?.isLocal == true ? "arrow.down.circle" : "antenna.radiowaves.left.and.right",
             title: stream?.isLocal == true ? String(localized: "Downloaded file") : String(localized: "Stream"),
             detail: src.isEmpty ? String(localized: "Checking…") : src.joined(separator: " · "),
-            alters: !(probe?.lossless ?? stream?.lossless ?? true)
+            alters: !(probe?.lossless ?? stream?.lossless ?? true),
+            fix: String(localized: "Set Streaming quality to Lossless or Hi-Res in Settings, or download the song again in lossless.")
         ))
 
         let s = player.audio.settings
         if s.replayGain != .off {
-            out.append(Stage(icon: "speaker.wave.2", title: "ReplayGain", detail: String(localized: "Volume levelled per \(s.replayGain == .album ? String(localized: "album") : String(localized: "track"))"), alters: true))
+            out.append(Stage(icon: "speaker.wave.2", title: "ReplayGain", detail: String(localized: "Volume levelled per \(s.replayGain == .album ? String(localized: "album") : String(localized: "track"))"), alters: true,
+                             fix: String(localized: "Turn ReplayGain off: songs will play at their original level."), link: .playback))
         }
         if abs(s.speed - 1) > 0.001 {
-            out.append(Stage(icon: "gauge.with.dots.needle.67percent", title: String(localized: "Speed"), detail: s.speedLabel, alters: true))
+            out.append(Stage(icon: "gauge.with.dots.needle.67percent", title: String(localized: "Speed"), detail: s.speedLabel, alters: true,
+                             fix: String(localized: "Set the speed back to 1×."), link: .playback))
         }
         if s.crossfade {
             out.append(Stage(icon: "arrow.triangle.merge", title: "Crossfade", detail: String(localized: "\(s.crossfadeSeconds) s between songs"), alters: false))
         }
 
         let fx = AudioEffects.shared.settings
-        if fx.mono { out.append(Stage(icon: "circle.circle", title: "Mono", detail: String(localized: "Left and right mixed together"), alters: true)) }
+        if fx.mono { out.append(Stage(icon: "circle.circle", title: "Mono", detail: String(localized: "Left and right mixed together"), alters: true,
+                             fix: String(localized: "Turn Mono off in Audio effects."), link: .effects)) }
         if fx.spatialEnabled && fx.crossfeedEnabled {
-            out.append(Stage(icon: "headphones", title: "Crossfeed", detail: String(localized: "Speaker-like stereo for headphones"), alters: true))
+            out.append(Stage(icon: "headphones", title: "Crossfeed", detail: String(localized: "Speaker-like stereo for headphones"), alters: true,
+                             fix: String(localized: "Turn Crossfeed off in Audio effects (it's nice with headphones, but it changes the signal)."), link: .effects))
         }
         if fx.spatialEnabled && fx.widthEnabled && abs(fx.width - 1) > 0.001 {
-            out.append(Stage(icon: "arrow.left.and.right", title: String(localized: "Stereo width"), detail: String(format: "%.0f%%", fx.width * 100), alters: true))
+            out.append(Stage(icon: "arrow.left.and.right", title: String(localized: "Stereo width"), detail: String(format: "%.0f%%", fx.width * 100), alters: true,
+                             fix: String(localized: "Set Stereo width back to 100% or turn it off."), link: .effects))
         }
         if fx.eqEnabled {
             let n = fx.bands.filter { $0.enabled && abs($0.gain) > 0.01 }.count
-            out.append(Stage(icon: "slider.vertical.3", title: String(localized: "Equalizer"), detail: [fx.preset, String(localized: "\(n) bands")].compactMap { $0 }.joined(separator: " · "), alters: n > 0 || abs(fx.preamp) > 0.01))
+            out.append(Stage(icon: "slider.vertical.3", title: String(localized: "Equalizer"), detail: [fx.preset, String(localized: "\(n) bands")].compactMap { $0 }.joined(separator: " · "), alters: n > 0 || abs(fx.preamp) > 0.01,
+                             fix: String(localized: "Turn the Equalizer off, or set every band and the preamp to 0 dB."), link: .effects))
         }
         let hifi = HiFiSettings.shared
         if hifi.loudness {
             let g = hifi.loudnessGains
-            out.append(Stage(icon: "speaker.wave.3", title: "Loudness", detail: String(format: String(localized: "Bass +%.1f dB · Treble +%.1f dB at this volume"), g.low, g.high), alters: g.low > 0.05 || g.high > 0.05))
+            out.append(Stage(icon: "speaker.wave.3", title: "Loudness", detail: String(format: String(localized: "Bass +%.1f dB · Treble +%.1f dB at this volume"), g.low, g.high), alters: g.low > 0.05 || g.high > 0.05,
+                             fix: String(localized: "Turn Loudness off, or listen at full volume where it does nothing."), link: .hifi))
         }
 
         let session = AVAudioSession.sharedInstance()
@@ -140,7 +185,10 @@ struct SignalPathView: View {
             icon: "hifispeaker",
             title: route.isEmpty ? String(localized: "Output") : route,
             detail: String(format: "%.1f kHz", outRate / 1000) + (resampled ? " · " + String(localized: "resampled by iOS") : ""),
-            alters: resampled
+            alters: resampled,
+            fix: String(format: String(localized: "iOS converts everything to %@ for this output. It isn't the app: use a USB DAC or headphones that accept %@ to avoid it."),
+                        String(format: "%.1f kHz", outRate / 1000),
+                        String(format: "%.1f kHz", Double(probe?.sampleRate ?? 0) / 1000))
         ))
         return out
     }

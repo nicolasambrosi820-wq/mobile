@@ -67,6 +67,7 @@ struct FullPlayer: View {
     @State private var artScale: CGFloat = 1
     @State private var height: CGFloat = 1000
     @State private var closing = false
+    @State private var vinyl = false
 
     private var progress: CGFloat { min(max(dragY / max(height, 1), 0), 1) }
 
@@ -95,6 +96,7 @@ struct FullPlayer: View {
                                         if router.panel != .art { router.panel = .art }
                                     }
                                 }
+                                ToggleIcon(icon: "opticaldisc", active: false) { vinyl = true }
                             }
                             Spacer()
                             Spacer()
@@ -135,6 +137,7 @@ struct FullPlayer: View {
             }
             .onChange(of: track.id) { _, id in swipe.trackChanged(id) }
             .onChange(of: router.dismissPlayerToken) { dismiss() }
+            .fullScreenCover(isPresented: $vinyl) { VinylInfoView(track: track) }
             .environment(\.artScale, artScale)
         }
     }
@@ -444,7 +447,7 @@ struct LikeButton: View {
     var body: some View {
         let liked = library.isLiked(track.id)
         Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            if library.isLiked(track.id) { Haptics.tick() } else { Haptics.success() }
             library.toggleLike(track)
         } label: {
             Image(systemName: liked ? "heart.fill" : "heart")
@@ -465,13 +468,13 @@ struct ToggleIcon: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button { Haptics.tick(); action() } label: {
             ZStack(alignment: .bottom) {
                 Image(systemName: icon)
-                    .font(.system(size: 21, weight: .medium))
+                    .font(.system(size: 19, weight: .medium))
                     .foregroundStyle(active ? .white : .white.opacity(0.55))
-                    .frame(width: 48, height: 48)
-                Circle().fill(.white).frame(width: 4, height: 4).padding(.bottom, 2).opacity(active ? 1 : 0)
+                    .frame(width: 46, height: 46)
+                    .glassToggle(active)
             }
         }
         .buttonStyle(PressStyle(scale: 0.88))
@@ -489,16 +492,20 @@ private struct Controls: View {
             HStack {
                 ToggleIcon(icon: "shuffle", active: player.shuffle) { player.toggleShuffle() }
                 Spacer()
-                Button { player.previous() } label: {
-                    Image(systemName: "backward.fill").font(.system(size: 30)).foregroundStyle(.white).frame(width: 60, height: 60)
+                Button { Haptics.tick(); player.previous() } label: {
+                    Image(systemName: "backward.fill").font(.system(size: 24)).foregroundStyle(.white)
+                        .frame(width: 60, height: 60)
+                        .glassCircle(fallback: .white.opacity(0.12))
                 }
                 .buttonStyle(PressStyle(scale: 0.86))
                 Spacer()
                 PlayButton()
                 Spacer()
-                Button { player.next() } label: {
-                    Image(systemName: "forward.fill").font(.system(size: 30))
-                        .foregroundStyle(.white.opacity(player.hasNext || devices.remote != nil ? 1 : 0.3)).frame(width: 60, height: 60)
+                Button { Haptics.tick(); player.next() } label: {
+                    Image(systemName: "forward.fill").font(.system(size: 24))
+                        .foregroundStyle(.white.opacity(player.hasNext || devices.remote != nil ? 1 : 0.3))
+                        .frame(width: 60, height: 60)
+                        .glassCircle(fallback: .white.opacity(0.12))
                 }
                 .buttonStyle(PressStyle(scale: 0.86))
                 .disabled(!player.hasNext && devices.remote == nil)
@@ -525,16 +532,16 @@ private struct PlayButton: View {
 
     var body: some View {
         let playing = devices.remote?.playing ?? player.playWhenReady
-        Button { player.toggle() } label: {
+        Button { Haptics.tap(); player.toggle() } label: {
             ZStack {
-                Circle().fill(.white)
+                Color.clear.glassPlay()
                 Spinner(color: .black.opacity(0.25), lineWidth: 3)
                     .frame(width: 70, height: 70)
                     .opacity(player.buffering && player.playWhenReady ? 1 : 0)
                     .animation(.easeInOut(duration: 0.25), value: player.buffering && player.playWhenReady)
                 PlayPauseIcon(playing: playing, color: .black, size: 38)
             }
-            .frame(width: 76, height: 76)
+            .frame(width: 80, height: 80)
         }
         .buttonStyle(SquishStyle())
     }
@@ -572,6 +579,7 @@ private struct WidePlayer: View {
     @Environment(Router.self) private var router
     @Environment(\.artScale) private var scale
     @Namespace private var wideNs
+    @State private var vinyl = false
 
     private var showQueue: Bool { router.panel == .queue }
 
@@ -606,6 +614,7 @@ private struct WidePlayer: View {
                             ToggleIcon(icon: "chart.bar.xaxis", active: HiFiSettings.shared.spectrumInPlayer) {
                                 withAnimation(.spring(ratio: 0.86, stiffness: 340)) { HiFiSettings.shared.spectrumInPlayer.toggle() }
                             }
+                            ToggleIcon(icon: "opticaldisc", active: false) { vinyl = true }
                         }
                         Spacer()
                         Spacer()
@@ -634,6 +643,7 @@ private struct WidePlayer: View {
         }
         .padding(.top, safe.top)
         .padding(.bottom, max(safe.bottom - 8, 8))
+        .fullScreenCover(isPresented: $vinyl) { VinylInfoView(track: track) }
     }
 
     private func select(_ p: PlayerPanel) {

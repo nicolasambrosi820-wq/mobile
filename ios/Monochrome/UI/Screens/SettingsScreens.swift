@@ -71,6 +71,7 @@ struct SettingsScreen: View {
     @State private var removingDownloads = false
     @State private var scrobbling = false
     @State private var spotifyImport = false
+    @AppStorage("haptics.enabled") private var haptics = true
 
     var body: some View {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -146,6 +147,12 @@ struct SettingsScreen: View {
                 }
                 if devices.enabled {
                     SettingRow(title: String(localized: "Device Name"), subtitle: devices.name) { renaming = true }
+                }
+                GroupDivider()
+                GroupTitle(title: "App icon")
+                AppIconPicker()
+                SettingRow(title: String(localized: "Vibrations"), subtitle: String(localized: "Light taps on play, likes and the record"), action: { haptics.toggle() }) {
+                    Toggle("", isOn: $haptics).labelsHidden().toggleStyle(MonoToggleStyle())
                 }
                 GroupDivider()
                 GroupTitle(title: "Library")
@@ -705,5 +712,52 @@ struct HiFiSettingsScreen: View {
         .background(Mono.black)
         .nativeNav("Hi-Fi")
         .sheet(isPresented: $signalPath) { SignalPathView() }
+    }
+}
+
+
+/// Lets you pick one of the alternate app icons.
+struct AppIconPicker: View {
+    @State private var current: String? = UIApplication.shared.alternateIconName
+
+    private let icons: [(name: String?, preview: String, title: LocalizedStringKey)] = [
+        (nil, "PreviewAppIcon", "Black"),
+        ("AppIconWhite", "PreviewAppIconWhite", "White"),
+        ("AppIconAmber", "PreviewAppIconAmber", "Amber"),
+        ("AppIconVinyl", "PreviewAppIconVinyl", "Vinyl"),
+        ("AppIconBlue", "PreviewAppIconBlue", "Blue"),
+    ]
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 16) {
+                ForEach(icons, id: \.preview) { icon in
+                    Button {
+                        guard current != icon.name else { return }
+                        Haptics.tick()
+                        UIApplication.shared.setAlternateIconName(icon.name) { error in
+                            if error == nil { Task { @MainActor in current = icon.name } }
+                        }
+                    } label: {
+                        VStack(spacing: 6) {
+                            Image(icon.preview)
+                                .resizable()
+                                .frame(width: 60, height: 60)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .strokeBorder(current == icon.name ? Mono.text : Color.clear, lineWidth: 2.5)
+                                        .padding(-4)
+                                )
+                            Text(icon.title).mono(.bodySmall).foregroundStyle(current == icon.name ? Mono.text : Mono.muted)
+                        }
+                    }
+                    .buttonStyle(PressStyle())
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+        }
+        .scrollIndicators(.hidden)
     }
 }

@@ -126,6 +126,8 @@ private struct GlassRoot: View {
                 .padding(.bottom, router.playerExpanded && shown ? 140 : (shown ? 120 : 64))
                 .zIndex(3)
         }
+        .overlay(alignment: .top) { UpdateBanner().padding(.top, 4) }
+        .task { await UpdateChecker.shared.check() }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background(Mono.black)
         .animation(.spring(ratio: 0.86, stiffness: 340), value: shown)
