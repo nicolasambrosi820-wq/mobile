@@ -23,11 +23,14 @@ targets:
     platform: iOS
     sources:
       - path: Monochrome
+      - path: Shared
     dependencies:
       - package: MonochromeCore
+      - target: MonochromeWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: st.monochrome.ios
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) MONO_APP"
         PRODUCT_NAME: Monochrome
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -58,6 +61,30 @@ targets:
       path: Monochrome/Monochrome.entitlements
       properties:
         com.apple.developer.associated-domains: [applinks:monochrome.st]
+        com.apple.security.application-groups: [group.st.monochrome.ios]
+  MonochromeWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: MonochromeWidget
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: st.monochrome.ios.widget
+        PRODUCT_NAME: MonochromeWidget
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+        CODE_SIGN_ENTITLEMENTS: MonochromeWidget/MonochromeWidget.entitlements
+    info:
+      path: MonochromeWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Monochrome
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   MonochromeUITests:
     type: bundle.ui-testing
     platform: iOS

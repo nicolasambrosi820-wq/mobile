@@ -81,7 +81,10 @@ final class LibraryStore {
         return fresh.count
     }
     func toggleArtist(_ artist: Artist) { run(.toggleArtist(artist)) }
-    func recordPlay(_ track: Track) { run(.recordPlay(track)) }
+    func recordPlay(_ track: Track) {
+        PlayLog.shared.record(track)
+        run(.recordPlay(track))
+    }
     func recordSearch(_ q: String) { run(.recordSearch(q.trimmingCharacters(in: .whitespacesAndNewlines))) }
     func removeSearch(_ q: String) { run(.removeSearch(q)) }
     func clearSearches() { run(.clearSearches) }

@@ -68,6 +68,14 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/ipa/Payload" dist
           cp -R "$RUNNER_TEMP/Monochrome.xcarchive/Products/Applications/Monochrome.app" "$RUNNER_TEMP/ipa/Payload/"
+          app="$RUNNER_TEMP/ipa/Payload/Monochrome.app"
+          # Ad-hoc sign so the entitlements (App Group for the widgets) travel with the IPA; sideload tools re-sign it.
+          find "$app/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -exec codesign -f -s - {} \; 2>/dev/null || true
+          if [ -d "$app/PlugIns/MonochromeWidget.appex" ]; then
+            codesign -f -s - --entitlements ios/MonochromeWidget/MonochromeWidget.entitlements "$app/PlugIns/MonochromeWidget.appex"
+          fi
+          codesign -f -s - --entitlements ios/Monochrome/Monochrome.entitlements "$app"
+          codesign -d --entitlements - "$app" || true
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/dist/Monochrome-iPad-unsigned.ipa" Payload)
 
       - name: Publish

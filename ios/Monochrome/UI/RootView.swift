@@ -209,6 +209,7 @@ struct TabStack: View {
         case .appearance: AppearanceScreen()
         case .podcasts: PodcastsScreen()
         case .podcast(let id): PodcastShowScreen(id: id)
+        case .wrapped: WrappedScreen()
         }
     }
 }

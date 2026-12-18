@@ -684,6 +684,7 @@ final class PlayerEngine {
 
     func updateNowPlaying() {
         ScrobbleHook.shared.update(current, playing: isPlaying)
+        WidgetBridge.update(track: currentTrack, playing: playWhenReady)
         guard let t = currentTrack else {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             return
@@ -707,6 +708,7 @@ final class PlayerEngine {
             nowPlayingArtwork = nil
             Task {
                 guard let img = await ImagePipeline.shared.image(url, pixels: 640), self.currentTrack?.artwork == url else { return }
+                WidgetBridge.updateArtwork(img, key: url, track: self.currentTrack, playing: self.playWhenReady)
                 self.nowPlayingArtwork = .make(img)
                 self.updateNowPlaying()
             }

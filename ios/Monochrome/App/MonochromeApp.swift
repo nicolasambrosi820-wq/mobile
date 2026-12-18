@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct MonochromeApp: App {
-    @State private var model = AppModel(data: CoreData())
+    @State private var model = AppModel.shared
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
@@ -23,6 +23,10 @@ struct MonochromeApp: App {
                     await model.start()
                 }
                 .onOpenURL { url in
+                    if url.scheme == "monochrome", url.host == "player" {
+                        if model.player.active { model.router.playerExpanded = true }
+                        return
+                    }
                     if url.scheme != AccountStore.callbackScheme || !model.account.handleCallback(url) {
                         _ = model.router.openLink(url.absoluteString)
                     }

@@ -55,6 +55,7 @@ struct HomeScreen: View {
     private var header: some View {
         HStack(spacing: 0) {
             Text(greeting).mono(.headlineLarge).foregroundStyle(Mono.text).frame(maxWidth: .infinity, alignment: .leading)
+            IconButton(icon: "chart.bar.fill", size: 19, frame: 44, glass: true) { router.open(.wrapped) }
             IconButton(icon: "clock.arrow.circlepath", size: 20, frame: 44, glass: true) { router.open(.collection(.history)) }
             IconButton(icon: "gearshape", size: 20, frame: 44, glass: true) { router.open(.settings) }
         }

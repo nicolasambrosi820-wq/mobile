@@ -52,6 +52,7 @@ enum Route: Hashable {
     case appearance
     case podcasts
     case podcast(String)
+    case wrapped
 }
 
 enum PlayerPanel: Hashable { case art, lyrics, queue }
@@ -125,6 +126,8 @@ final class Router {
 @MainActor
 @Observable
 final class AppModel {
+    static let shared = AppModel(data: CoreData())
+    private var started = false
     let data: MonoData
     let library: LibraryStore
     let home: HomeFeedStore
@@ -177,6 +180,8 @@ final class AppModel {
     }
 
     func start() async {
+        guard !started else { return }
+        started = true
         Audio.configure()
         if ProcessInfo.processInfo.arguments.contains("-MonoDemoChallenge") { session.showDemoFailure() }
         await account.restore()
