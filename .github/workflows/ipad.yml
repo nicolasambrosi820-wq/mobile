@@ -81,7 +81,7 @@ jobs:
             -derivedDataPath ~/dd \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            MARKETING_VERSION="0.2.17" \
+            MARKETING_VERSION="0.3.${{ github.run_number }}" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" 2>&1 | tee "$RUNNER_TEMP/build.log" | grep -E "error:|warning: .*FullPlayer|ARCHIVE" || true
           test -d "$RUNNER_TEMP/Monochrome.xcarchive/Products/Applications/Monochrome.app"
 
@@ -115,3 +115,42 @@ jobs:
           gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Monochrome iPad (build ${{ github.run_number }})" --notes "Build iPad non firmata." || true
           gh release upload "$tag" dist/Monochrome-iPad-unsigned.ipa -R "$GITHUB_REPOSITORY" --clobber
+
+      # AltStore / SideStore / Feather source: add it once and every new build shows up as an update.
+      - name: Update source
+        if: matrix.os == 'macos-26'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ipa=dist/Monochrome-iPad-unsigned.ipa
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/ipad-source"
+          gh release view ipad-source -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create ipad-source -R "$GITHUB_REPOSITORY" --prerelease --title "Monochrome source (aggiornamenti)" \
+              --notes "Aggiungi questo link come sorgente in AltStore, SideStore o Feather: $base/source.json"
+          cp "$ipa" dist/Monochrome.ipa
+          jq -n \
+            --arg version "0.3.${{ github.run_number }}" \
+            --arg build "${{ github.run_number }}" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg url "$base/Monochrome.ipa" \
+            --argjson size "$(stat -f %z dist/Monochrome.ipa)" \
+            --arg icon "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/ios/Monochrome/Resources/Assets.xcassets/AppIcon.appiconset/icon.png" \
+            '{
+              name: "Monochrome (Nicolas)",
+              identifier: "st.monochrome.source.nicolas",
+              iconURL: $icon,
+              apps: [{
+                name: "Monochrome",
+                bundleIdentifier: "st.monochrome.ios",
+                developerName: "Monochrome",
+                localizedDescription: "Monochrome con iPad, widget, Hi-Fi, Wrapped e import da Spotify.",
+                iconURL: $icon,
+                tintColor: "000000",
+                category: "entertainment",
+                screenshots: [],
+                versions: [{ version: $version, buildVersion: $build, date: $date, downloadURL: $url, size: $size, minOSVersion: "17.0" }],
+                appPermissions: { entitlements: [], privacy: {} }
+              }],
+              news: []
+            }' > dist/source.json
+          gh release upload ipad-source dist/source.json dist/Monochrome.ipa -R "$GITHUB_REPOSITORY" --clobber

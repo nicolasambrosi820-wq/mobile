@@ -64,9 +64,12 @@ struct SpotifyImportSheet: View {
             }
         }
         .interactiveDismissDisabled(state.phase == .importing)
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.commaSeparatedText, .zip, .plainText, .data], allowsMultipleSelection: true) { result in
-            guard case .success(let urls) = result else { return }
-            loadFiles(urls)
+        .sheet(isPresented: $picking) {
+            DocumentPicker { urls in
+                picking = false
+                loadFiles(urls)
+            }
+            .ignoresSafeArea()
         }
         .onDisappear { task?.cancel() }
     }
@@ -164,6 +167,7 @@ struct SpotifyImportSheet: View {
     }
 
     private func loadFiles(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
         var items: [(String, Data)] = []
         for url in urls {
             let scoped = url.startAccessingSecurityScopedResource()
@@ -299,6 +303,39 @@ private struct ExportifyWebView: UIViewRepresentable {
 
         func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
             files.removeValue(forKey: ObjectIdentifier(download))
+        }
+    }
+}
+
+
+/// UIKit document picker: copies the chosen files into the app, so "Open" always returns them.
+private struct DocumentPicker: UIViewControllerRepresentable {
+    let onPick: @MainActor ([URL]) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let types: [UTType] = [.commaSeparatedText, .zip, .plainText, .text]
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        picker.allowsMultipleSelection = true
+        picker.shouldShowFileExtensions = true
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    @MainActor
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: @MainActor ([URL]) -> Void
+        init(onPick: @escaping @MainActor ([URL]) -> Void) { self.onPick = onPick }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            onPick(urls)
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            onPick([])
         }
     }
 }
