@@ -286,8 +286,9 @@ final class AudioEffects {
     func republish() { publish() }
 
     private func publish() {
-        var p = DspParams(settings)
-        HiFiSettings.shared.apply(to: &p)
+        var params = DspParams(settings)
+        HiFiSettings.shared.apply(to: &params)
+        let p = params
         dspParams.withLock {
             $0.version += 1
             $0.params = p
