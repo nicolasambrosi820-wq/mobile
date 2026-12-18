@@ -118,7 +118,7 @@ private struct GlassRoot: View {
             HStack(spacing: 0) {
             TabView(selection: Binding(get: { router.tab }, set: { router.select($0) })) {
                 ForEach(Tab.allCases, id: \.self) { tab in
-                    SwiftUI.Tab(tab.title, systemImage: tab.selectedIcon, value: tab, role: tab == .search ? .search : nil) {
+                    SwiftUI.Tab(tab.title, systemImage: tab.selectedIcon, value: tab) {
                         TabStack(tab: tab)
                     }
                 }
