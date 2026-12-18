@@ -1,0 +1,72 @@
+# Codemagic (free personal plan: 500 macOS M2 minutes/month).
+# Builds the unsigned IPA on every push to the "ipad" branch.
+workflows:
+  ipa:
+    name: Monochrome IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: ipad
+          include: true
+      cancel_previous_builds: true
+    cache:
+      cache_paths:
+        - $CM_BUILD_DIR/core/target
+        - $HOME/.cargo/registry
+        - $HOME/.rustup
+        - $HOME/dd
+    scripts:
+      - name: Rust
+        script: |
+          if ! command -v rustup >/dev/null; then
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          fi
+          source "$HOME/.cargo/env"
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios --toolchain 1.100.1
+      - name: Core
+        script: |
+          source "$HOME/.cargo/env"
+          core/build-ios.sh
+      - name: XcodeGen
+        script: |
+          curl -sSL -o /tmp/xg.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
+          unzip -q -o /tmp/xg.zip -d /tmp/xg
+      - name: Archive
+        script: |
+          cd ios
+          /tmp/xg/xcodegen/bin/xcodegen generate
+          xcodebuild archive \
+            -project Monochrome.xcodeproj -scheme Monochrome -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$CM_BUILD_DIR/Monochrome.xcarchive" \
+            -derivedDataPath "$HOME/dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            MARKETING_VERSION="0.4.$BUILD_NUMBER" CURRENT_PROJECT_VERSION="$((1000 + BUILD_NUMBER))" | xcpretty || exit 1
+      - name: Package
+        script: |
+          mkdir -p ipa/Payload dist
+          cp -R Monochrome.xcarchive/Products/Applications/Monochrome.app ipa/Payload/
+          app=ipa/Payload/Monochrome.app
+          find "$app/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -exec codesign -f -s - {} \; 2>/dev/null || true
+          [ -d "$app/PlugIns/MonochromeWidget.appex" ] && codesign -f -s - --entitlements ios/MonochromeWidget/MonochromeWidget.entitlements "$app/PlugIns/MonochromeWidget.appex"
+          codesign -f -s - --entitlements ios/Monochrome/Monochrome.entitlements "$app"
+          (cd ipa && zip -qry "$CM_BUILD_DIR/dist/Monochrome.ipa" Payload)
+      - name: Publish to GitHub (only if a GITHUB_TOKEN is set in Codemagic)
+        script: |
+          [ -z "$GITHUB_TOKEN" ] && { echo "No GITHUB_TOKEN: IPA is in the build artifacts."; exit 0; }
+          repo=nicolasambrosi820-wq/mobile
+          base="https://github.com/$repo/releases/download/ipad-source"
+          gh release view ipad-source -R $repo >/dev/null 2>&1 || gh release create ipad-source -R $repo --prerelease --title "Monochrome source (aggiornamenti)" --notes "Sorgente: $base/source.json"
+          size=$(stat -f %z dist/Monochrome.ipa)
+          cat > dist/source.json <<JSON
+          {"name":"Monochrome (Nicolas)","identifier":"st.monochrome.source.nicolas","apps":[{"name":"Monochrome","bundleIdentifier":"st.monochrome.ios","developerName":"Monochrome","localizedDescription":"Monochrome con iPad, widget, Hi-Fi, Wrapped e import da Spotify.","iconURL":"https://raw.githubusercontent.com/$repo/ipad/ios/Monochrome/Resources/Assets.xcassets/AppIcon.appiconset/icon.png","tintColor":"000000","versions":[{"version":"0.4.$BUILD_NUMBER","buildVersion":"$((1000 + BUILD_NUMBER))","date":"$(date -u +%Y-%m-%dT%H:%M:%SZ)","downloadURL":"$base/Monochrome.ipa","size":$size,"minOSVersion":"17.0"}],"appPermissions":{"entitlements":[],"privacy":{}}}],"news":[]}
+          JSON
+          gh release upload ipad-source dist/source.json dist/Monochrome.ipa -R $repo --clobber
+    artifacts:
+      - dist/*.ipa
