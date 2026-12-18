@@ -2538,3 +2538,6 @@
 /* Crossfeed strength option. Short. */
 "crossfeed.high" = "Augsta";
 
+
+"LibTabLiked" = "Liked";
+"LibTabPlaylists" = "Playlists";

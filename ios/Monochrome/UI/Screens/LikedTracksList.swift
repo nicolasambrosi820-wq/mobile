@@ -7,36 +7,61 @@ struct LikedTracksList: View {
     @Environment(Router.self) private var router
     @AppStorage("library.likedCards") private var cards = false
     @State private var query = ""
+    @State private var searching = false
+    @FocusState private var searchFocus: Bool
 
     var body: some View {
         let q = query.trimmingCharacters(in: .whitespaces)
         let shown = q.isEmpty ? tracks : PlaylistIO.filter(tracks, query: q).map { tracks[$0] }
-        HStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .semibold)).foregroundStyle(Mono.muted)
-                TextField("", text: $query, prompt: Text("Search liked songs").foregroundStyle(Mono.faint))
-                    .font(.system(size: 15))
-                    .foregroundStyle(Mono.text)
-                    .tint(Mono.text)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .submitLabel(.search)
-                if !query.isEmpty {
-                    Button { query = "" } label: {
-                        Image(systemName: "xmark.circle.fill").font(.system(size: 15)).foregroundStyle(Mono.faint)
-                    }
-                    .accessibilityLabel("Clear search")
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .glassField()
-            IconButton(icon: cards ? "list.bullet" : "square.grid.2x2", size: 17, color: Mono.muted, frame: 38) { cards.toggle() }
-                .accessibilityLabel(cards ? String(localized: "List view") : String(localized: "Card view"))
+        // One row like the mockup: Play and Shuffle on the left, download and search as circles on the right.
+        HStack(spacing: 10) {
+            PillButton(title: String(localized: "Play"), icon: "play.fill", filled: true) { player.play(tracks, from: String(localized: "Liked Tracks")) }
+            PillButton(title: String(localized: "Shuffle"), icon: "shuffle") { player.play(tracks, shuffle: true, from: String(localized: "Liked Tracks")) }
+            Spacer(minLength: 0)
             downloadButton
+            Button {
+                withAnimation(.spring(ratio: 0.85, stiffness: 380)) {
+                    searching.toggle()
+                    if !searching { query = "" }
+                }
+            } label: {
+                Image(systemName: searching ? "xmark" : "magnifyingglass")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Mono.text)
+                    .frame(width: 40, height: 40)
+                    .glassChip(selected: false)
+                    .clipShape(Circle())
+            }
+            .buttonStyle(PressStyle(scale: 0.9))
+            .accessibilityLabel(searching ? String(localized: "Clear search") : String(localized: "Search liked songs"))
         }
         .padding(.horizontal, 20)
-        .padding(.bottom, 6)
+        .padding(.top, 14)
+        .padding(.bottom, 8)
+        if searching {
+            HStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .semibold)).foregroundStyle(Mono.muted)
+                    TextField("", text: $query, prompt: Text("Search liked songs").foregroundStyle(Mono.faint))
+                        .font(.system(size: 15))
+                        .foregroundStyle(Mono.text)
+                        .tint(Mono.text)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .submitLabel(.search)
+                        .focused($searchFocus)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .glassField()
+                IconButton(icon: cards ? "list.bullet" : "square.grid.2x2", size: 17, color: Mono.muted, frame: 38) { cards.toggle() }
+                    .accessibilityLabel(cards ? String(localized: "List view") : String(localized: "Card view"))
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 6)
+            .transition(.move(edge: .top).combined(with: .opacity))
+            .onAppear { searchFocus = true }
+        }
         if shown.isEmpty {
             Text("No matching songs").mono(.bodyMedium).foregroundStyle(Mono.muted).frame(maxWidth: .infinity).padding(.vertical, 32)
         } else if cards {
@@ -64,7 +89,7 @@ struct LikedTracksList: View {
         case .active: "stop.circle"
         case .none, .partial: "arrow.down.circle"
         }
-        return IconButton(icon: icon, size: 18, color: status == .done ? Mono.text : Mono.muted, frame: 38) {
+        return Button {
             switch status {
             case .done: router.showToast(String(localized: "All liked songs are downloaded"))
             case .active: downloads.cancelOrRemove(tracks)
@@ -72,7 +97,15 @@ struct LikedTracksList: View {
                 downloads.download(tracks)
                 router.showToast(String(localized: "Downloading \(tracks.filter(\.playable).count) songs"))
             }
+        } label: {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Mono.text)
+                .frame(width: 40, height: 40)
+                .glassChip(selected: false)
+                .clipShape(Circle())
         }
+        .buttonStyle(PressStyle(scale: 0.9))
         .accessibilityLabel(String(localized: "Download all"))
     }
 

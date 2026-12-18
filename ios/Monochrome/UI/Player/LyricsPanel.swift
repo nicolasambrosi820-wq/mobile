@@ -103,7 +103,9 @@ struct LyricsPanel: View {
                     MessageState(icon: "quote.bubble", title: String(localized: "No lyrics for this song"), message: String(localized: "lrc.red and LRCLIB don't have this one yet."))
                 }
                 if lyrics.synced?.isEmpty == false || lyrics.plain != nil {
-                    controls(lyrics)
+                    // The options button is shown inside the player's header card, not over the lyrics.
+                    Color.clear.frame(width: 0, height: 0)
+                        .preference(key: LyricsMenuKey.self, value: LyricsMenuBox(view: AnyView(controls(lyrics))))
                 }
             } else {
                 LoadingState()
@@ -130,8 +132,7 @@ struct LyricsPanel: View {
     }
 
     private func controls(_ lyrics: Lyrics) -> some View {
-        HStack(spacing: 8) {
-            Spacer()
+        Group {
             Menu {
                 if lyrics.synced?.isEmpty == false {
                     Section("Sync offset \(String(format: "%+.1fs", Double(offset) / 1000))") {
@@ -153,15 +154,13 @@ struct LyricsPanel: View {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.white.opacity(0.85))
-                    .frame(width: 34, height: 34)
+                    .frame(width: 36, height: 36)
                     .background(.white.opacity(0.12), in: Circle())
                     .contentShape(Circle())
-                    .frame(width: 48, height: 48)
+                    .frame(width: 40, height: 40)
             }
             .accessibilityLabel("Lyrics options")
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
     }
 
     private func display(_ lines: [LyricLine]) -> [LyricLine] {
@@ -580,4 +579,15 @@ private struct GapDots: View {
             .transition(.opacity.animation(.easeInOut(duration: 0.3)).combined(with: .scale(scale: 0.5, anchor: .leading)))
         }
     }
+}
+
+
+struct LyricsMenuBox {
+    let view: AnyView
+}
+
+/// Carries the lyrics options button up to the player's header card.
+struct LyricsMenuKey: PreferenceKey {
+    static let defaultValue: LyricsMenuBox? = nil
+    static func reduce(value: inout LyricsMenuBox?, nextValue: () -> LyricsMenuBox?) { value = nextValue() ?? value }
 }

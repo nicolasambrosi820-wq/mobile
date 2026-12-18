@@ -41,7 +41,7 @@ struct HomeScreen: View {
             }
         }
         .scrollIndicators(.hidden)
-        .background(Mono.black)
+        .background(CoverTint())
         .hideNavBar()
         .task(id: "\(hasActivity)|\(tab)") { if hasActivity && tab == 0 { feed.ensure() } }
         .task(id: "\(tab)|\(genre)") {
@@ -370,9 +370,10 @@ private struct ShortcutTile: View {
         Button(action: item.action) {
             HStack(spacing: 0) {
                 if item.liked {
-                    LinearGradient(colors: [Color(hex: 0x3A3A3A), Color(hex: 0x8A8A8A)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    LinearGradient(colors: [Color(hex: 0xF7B38E), Color(hex: 0xF2898F)], startPoint: .topLeading, endPoint: .bottomTrailing)
                         .overlay(Image(systemName: "heart.fill").font(.system(size: 22)).foregroundStyle(.white))
                         .frame(width: 56, height: 56)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 } else {
                     Artwork(url: item.artwork, radius: 0, pixels: 160).frame(width: 56, height: 56)
                 }
@@ -385,8 +386,10 @@ private struct ShortcutTile: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(height: 56)
-            .background(Mono.raised)
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            // Frosted tile: lets the cover tint of the page show through, with a fine light edge.
+            .background(.white.opacity(0.07))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.1), lineWidth: 1))
         }
         .buttonStyle(PressStyle(scale: 0.97))
     }
@@ -453,7 +456,7 @@ private struct WrappedCard: View {
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
-                    .background(LinearGradient(colors: [Color(white: 0.35), Color(white: 0.12)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(LinearGradient(colors: [Color(hex: 0xF0728F), Color(hex: 0x8F6CF0)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Your Wrapped").mono(.titleSmall).foregroundStyle(Mono.text)
                     Text(String(localized: "\(stats.minutes) minutes this month")).mono(.bodySmall).foregroundStyle(Mono.muted)
@@ -462,7 +465,8 @@ private struct WrappedCard: View {
                 Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Mono.faint)
             }
             .padding(10)
-            .background(Mono.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(LinearGradient(colors: [Color(hex: 0x8F6CF0).opacity(0.16), Color(hex: 0xF0728F).opacity(0.10)], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.1), lineWidth: 1))
         }
         .buttonStyle(PressStyle(scale: 0.98))
     }

@@ -852,3 +852,6 @@
 /* Crossfeed strength option. Short. */
 "crossfeed.high" = "高";
 
+
+"LibTabLiked" = "Liked";
+"LibTabPlaylists" = "Playlists";

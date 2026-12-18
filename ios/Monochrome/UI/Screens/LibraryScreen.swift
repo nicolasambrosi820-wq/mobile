@@ -11,19 +11,8 @@ struct LibraryScreen: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Text("Library").mono(.headlineLarge).foregroundStyle(Mono.text).frame(maxWidth: .infinity, alignment: .leading)
-                Menu {
-                    Button { router.open(.collection(.history)) } label: { Label(String(localized: "History"), systemImage: "clock.arrow.circlepath") }
-                    Button { router.open(.settings) } label: { Label(String(localized: "Settings"), systemImage: "gearshape") }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(Mono.text)
-                        .frame(width: 40, height: 40)
-                        .background(Circle().fill(.white.opacity(0.12)))
-                        .contentShape(Circle())
-                        .frame(width: 48, height: 48)
-                }
-                .accessibilityLabel("More")
+                IconButton(icon: "clock.arrow.circlepath", size: 20, frame: 44, glass: true) { router.open(.collection(.history)) }
+                IconButton(icon: "gearshape", size: 20, frame: 44, glass: true) { router.open(.settings) }
             }
             .padding(.leading, 20)
             .padding(.trailing, 8)
@@ -65,7 +54,7 @@ struct LibraryScreen: View {
                 }
             }
         }
-        .background(Mono.black)
+        .background(CoverTint())
         .hideNavBar()
     }
 
@@ -105,7 +94,7 @@ struct LibraryScreen: View {
     }
 
     private var libraryTabs: [LocalizedStringKey] {
-        ["Liked Tracks", "Albums", "Artists", "Playlists and Mixes", "Downloads"]
+        ["LibTabLiked", "Albums", "Artists", "LibTabPlaylists", "Downloads"]
     }
 
     private var tabRow: some View {
@@ -156,26 +145,6 @@ private struct LikedTracksPage: View {
                     MessageState(icon: "heart", title: String(localized: "No liked tracks yet."), message: String(localized: "Tap the heart on any song to save it here."))
                         .padding(.top, 40)
                 } else {
-                    // One compact row: count on the left, play and shuffle as round buttons on the right.
-                    HStack(spacing: 10) {
-                        Text(songCount(tracks.count)).mono(.bodyMedium).foregroundStyle(Mono.muted)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Button { player.play(tracks, shuffle: true, from: String(localized: "Liked Tracks")) } label: {
-                            Image(systemName: "shuffle").font(.system(size: 16, weight: .bold)).foregroundStyle(Mono.text)
-                                .frame(width: 44, height: 44).glassChip(selected: false).clipShape(Circle())
-                        }
-                        .buttonStyle(PressStyle(scale: 0.9))
-                        .accessibilityLabel(String(localized: "Shuffle"))
-                        Button { player.play(tracks, from: String(localized: "Liked Tracks")) } label: {
-                            Image(systemName: "play.fill").font(.system(size: 18, weight: .bold)).foregroundStyle(Mono.onText)
-                                .frame(width: 50, height: 50).background(Circle().fill(Mono.text))
-                        }
-                        .buttonStyle(PressStyle(scale: 0.9))
-                        .accessibilityLabel(String(localized: "Play"))
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 16)
-                    .padding(.bottom, 8)
                     LikedTracksList(tracks: tracks)
                 }
             }

@@ -2813,3 +2813,6 @@
 /* Button and toast: save the edited theme to the user's list. Used in ThemeStudio. */
 "Save to My themes" = "Save to My themes";
 
+
+"LibTabLiked" = "Liked";
+"LibTabPlaylists" = "Playlists";

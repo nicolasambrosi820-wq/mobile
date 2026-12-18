@@ -93,12 +93,13 @@ struct QualityBadge: View {
             Button {
                 withAnimation(.spring(ratio: 0.72, stiffness: 520)) { open.toggle() }
             } label: {
-                Text(label)
-                    .mono(.labelSmall)
-                    .foregroundStyle(.white.opacity(0.8))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(.white.opacity(open ? 0.24 : 0.12), in: RoundedRectangle(cornerRadius: 4))
+                // Plain monospaced text, "FLAC • 16/44,1", no box around it.
+                Text(label.replacingOccurrences(of: " ", with: " • ", options: [], range: label.range(of: " ")))
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.white.opacity(open ? 0.95 : 0.6))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
                     .animation(.easeOut(duration: 0.22), value: open)
             }
             .buttonStyle(.plain)

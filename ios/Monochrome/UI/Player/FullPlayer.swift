@@ -93,7 +93,7 @@ struct FullPlayer: View {
                         HStack(spacing: 0) {
                             ToggleIcon(icon: "quote.bubble", active: router.panel == .lyrics) { switchPanel(.lyrics) }
                             Spacer(minLength: 0)
-                            DevicesButton()
+                            AirPlayButton()
                             Spacer(minLength: 0)
                             ToggleIcon(icon: "list.bullet", active: router.panel == .queue) { switchPanel(.queue) }
                         }
@@ -186,8 +186,16 @@ struct FullPlayer: View {
                 ))
             case .lyrics:
                 VStack(spacing: 0) {
-                    CompactHeader(track: track, ns: ns)
+                    CompactHeader(track: track, ns: ns, trailing: AnyView(Color.clear.frame(width: 40, height: 40)))
                     LyricsPanel(track: track)
+                }
+                // The lyrics options button lands in the slot kept free in the header card.
+                .overlayPreferenceValue(LyricsMenuKey.self, alignment: .topTrailing) { box in
+                    if let box {
+                        box.view
+                            .padding(.trailing, 28)
+                            .padding(.top, 22)
+                    }
                 }
                 .transition(panelTransition)
             case .queue:
@@ -247,12 +255,10 @@ private struct TopBar: View {
         HStack(spacing: 0) {
             Button { router.dismissPlayerToken += 1 } label: {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(.white.opacity(0.14)))
-                    .contentShape(Circle())
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.75))
                     .frame(width: 48, height: 48)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle(scale: 0.88))
             .accessibilityLabel("Close")
@@ -361,6 +367,7 @@ private struct FloatingArt: View {
 private struct CompactHeader: View {
     let track: Track
     let ns: Namespace.ID
+    var trailing: AnyView? = nil
     @Environment(Router.self) private var router
 
     var body: some View {
@@ -377,10 +384,16 @@ private struct CompactHeader: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             LikeButton(track: track)
                 .matchedGeometryEffect(id: "like", in: ns)
+            if let trailing { trailing }
         }
-        .padding(.leading, 28)
-        .padding(.trailing, 16)
-        .padding(.vertical, 8)
+        // Glass card holding cover, title, heart and options, as in the mockup.
+        .padding(.leading, 10)
+        .padding(.trailing, 8)
+        .padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white.opacity(0.09)))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 1))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 6)
     }
 }
 
@@ -627,7 +640,7 @@ private struct WidePlayer: View {
                     HStack(spacing: 0) {
                         ToggleIcon(icon: "quote.bubble", active: !showQueue) { select(.lyrics) }
                         Spacer(minLength: 0)
-                        DevicesButton()
+                        AirPlayButton()
                         Spacer(minLength: 0)
                         ToggleIcon(icon: "list.bullet", active: showQueue) { select(.queue) }
                     }
@@ -667,6 +680,7 @@ private struct PlayerTrackMenu: View {
     @Environment(PlayerEngine.self) private var player
     @Environment(Router.self) private var router
     @Environment(DownloadStore.self) private var downloads
+    @State private var devices = false
 
     var body: some View {
         let liked = library.isLiked(track.id)
@@ -707,20 +721,23 @@ private struct PlayerTrackMenu: View {
                     Label(String(localized: "Song info & credits"), systemImage: "opticaldisc")
                 }
             }
+            Button { devices = true } label: {
+                Label(String(localized: "Devices"), systemImage: "hifispeaker.2")
+            }
             Button { router.trackMenu = track } label: {
                 Label(String(localized: "More…"), systemImage: "ellipsis.circle")
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(.white.opacity(0.14)))
-                .contentShape(Circle())
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(.white.opacity(0.75))
                 .frame(width: 48, height: 48)
+                .contentShape(Rectangle())
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .accessibilityLabel("More")
+        .sheet(isPresented: $devices) { DevicesSheet() }
     }
 }
+
