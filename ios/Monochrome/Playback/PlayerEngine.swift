@@ -251,6 +251,17 @@ final class PlayerEngine {
     }
 
     private func jump(to i: Int) {
+        // Next song already buffered in the queue player: switch instantly, like Apple Music.
+        if i == nextIndex, items.indices.contains(i), let av = loaded[items[i].id] {
+            let queued = player.items()
+            if queued.count > 1, queued[1] === av {
+                finishCrossfade()
+                ended = false
+                player.advanceToNextItem()
+                if playWhenReady { player.playImmediately(atRate: player.defaultRate) }
+                return
+            }
+        }
         index = i
         ended = false
         startCurrent(at: 0, play: playWhenReady)
@@ -380,7 +391,8 @@ final class PlayerEngine {
                 if ms > 500 {
                     await avItem.seek(to: CMTime(seconds: ms / 1000, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero)
                 }
-                if self.playWhenReady { self.player.play() }
+                // Start as soon as there is audio, instead of waiting 1–2 s for a big buffer.
+                if self.playWhenReady { self.player.playImmediately(atRate: self.player.defaultRate) }
                 self.preloadNext()
                 guard !info.isLocal else { return }
                 let probe = await self.data.probe(info, trackId: item.track.id)
