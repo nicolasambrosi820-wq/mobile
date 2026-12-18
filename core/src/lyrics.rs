@@ -358,13 +358,6 @@ pub fn from_ttml(xml: &str) -> Option<Lyrics> {
     build(lines, synced, SRC_LRCRED)
 }
 
-/// Keeps a result's plain text but drops timings that belong to a different-length version.
-fn without_synced(o: &Obj) -> Obj {
-    let mut c = o.clone();
-    c.remove("syncedLyrics");
-    c
-}
-
 fn from_lrclib(o: &Obj) -> Option<Lyrics> {
     if let Some(l) = str_of(o, "syncedLyrics").and_then(|s| build(parse_lrc(&s), true, SRC_LRCLIB)) {
         return Some(l);
@@ -645,8 +638,11 @@ impl LyricsApi {
         let best = objects(&results)
             .filter(|r| synced_ok(r))
             .min_by(|a, b| off(a).partial_cmp(&off(b)).unwrap_or(std::cmp::Ordering::Equal))
-            .or_else(|| objects(&results).filter(|r| close(r)).next())
-            .map(|r| if synced_ok(r) { r.clone() } else { without_synced(r) });
+            // No version of the same length: fall back to the old behaviour (first timed result),
+            // which is usually right, then to any result.
+            .or_else(|| objects(&results).find(|r| str_of(r, "syncedLyrics").is_some()))
+            .or_else(|| objects(&results).next())
+            .cloned();
         let best = best.as_ref();
         Ok(best
             .filter(|o| match from_lrclib(o) {
