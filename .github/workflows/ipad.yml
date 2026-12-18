@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
+        os: [macos-15, macos-26, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -118,7 +118,7 @@ jobs:
 
       # AltStore / SideStore / Feather source: add it once and every new build shows up as an update.
       - name: Update source
-        if: matrix.os == 'macos-26'
+        if: always() && job.status == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
