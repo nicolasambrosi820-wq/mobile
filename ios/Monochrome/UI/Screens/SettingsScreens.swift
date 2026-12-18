@@ -114,6 +114,12 @@ struct SettingsScreen: View {
                         .mono(.labelLarge).foregroundStyle(Mono.muted)
                     }
                 }
+                NavigationLink { EffectsSettingsScreen().bottomBarInset() } label: {
+                    SettingRow(title: String(localized: "Effects"), subtitle: String(localized: "Player style, pop-out cover, record shelf and more")) {
+                        Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Mono.faint)
+                    }
+                }
+                .buttonStyle(RowPressStyle())
                 AppIconPicker()
                 SettingRow(title: String(localized: "Vibrations"), subtitle: String(localized: "Light taps on play, likes and the record"), action: { haptics.toggle() }) {
                     Toggle("", isOn: $haptics).labelsHidden().toggleStyle(MonoToggleStyle())
@@ -775,5 +781,67 @@ struct AppIconPicker: View {
             .padding(.vertical, 10)
         }
         .scrollIndicators(.hidden)
+    }
+}
+
+
+/// All the optional visual effects in one place.
+struct EffectsSettingsScreen: View {
+    @AppStorage(EffectKeys.skin) private var skin = PlayerSkin.standard.rawValue
+    @AppStorage(EffectKeys.popOut) private var popOut = false
+    @AppStorage(EffectKeys.dust) private var dust = false
+    @AppStorage(EffectKeys.ripple) private var ripple = false
+    @AppStorage(EffectKeys.shelf) private var shelf = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                GroupTitle(title: "Player style")
+                ForEach(PlayerSkin.allCases, id: \.rawValue) { s in
+                    SettingRow(title: String(localized: s.titleString), subtitle: s.detail, action: { withAnimation { skin = s.rawValue } }) {
+                        Radio(on: skin == s.rawValue)
+                    }
+                }
+                GroupDivider()
+                GroupTitle(title: "Cover")
+                SettingRow(title: String(localized: "Pop-out cover"), subtitle: String(localized: "The subject of the cover steps in front of the song title"), action: { popOut.toggle() }) {
+                    Toggle("", isOn: $popOut).labelsHidden().toggleStyle(MonoToggleStyle())
+                }
+                SettingRow(title: String(localized: "Disintegrating cover"), subtitle: String(localized: "When the song changes, the old cover turns to dust"), action: { dust.toggle() }) {
+                    Toggle("", isOn: $dust).labelsHidden().toggleStyle(MonoToggleStyle())
+                }
+                SettingRow(title: String(localized: "Ripple on play"), subtitle: String(localized: "A wave runs across the cover when you play or pause"), action: { ripple.toggle() }) {
+                    Toggle("", isOn: $ripple).labelsHidden().toggleStyle(MonoToggleStyle())
+                }
+                GroupDivider()
+                GroupTitle(title: "Library")
+                SettingRow(title: String(localized: "Record shelf"), subtitle: String(localized: "Show saved albums as spines on a shelf"), action: { shelf.toggle() }) {
+                    Toggle("", isOn: $shelf).labelsHidden().toggleStyle(MonoToggleStyle())
+                }
+                Color.clear.frame(height: 24)
+            }
+        }
+        .background(Mono.black)
+        .nativeNav("Effects")
+    }
+}
+
+extension PlayerSkin {
+    var titleString: String.LocalizationValue {
+        switch self {
+        case .standard: "Cover"
+        case .walkman: "Walkman"
+        case .deck: "Hi-Fi deck"
+        case .turntable: "Turntable"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .standard: String(localized: "The album cover")
+        case .walkman: String(localized: "A cassette with turning reels")
+        case .deck: String(localized: "Aluminium front, green display and VU meters")
+        case .turntable: String(localized: "The platter from above, the arm follows the song")
+        }
     }
 }

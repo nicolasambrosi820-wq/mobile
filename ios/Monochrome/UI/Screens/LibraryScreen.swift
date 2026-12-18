@@ -163,6 +163,7 @@ private struct LikedTracksPage: View {
 private struct AlbumsPage: View {
     @Environment(LibraryStore.self) private var library
     @Environment(Router.self) private var router
+    @AppStorage(EffectKeys.shelf) private var shelf = false
 
     var body: some View {
         ScrollView {
@@ -181,8 +182,12 @@ private struct AlbumsPage: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                AdaptiveCardGrid(minWidth: 150) { width in
-                    ForEach(library.state.albums.map(\.value)) { AlbumCard(album: $0, width: width) }
+                if shelf {
+                    VinylShelf(albums: library.state.albums.map(\.value))
+                } else {
+                    AdaptiveCardGrid(minWidth: 150) { width in
+                        ForEach(library.state.albums.map(\.value)) { AlbumCard(album: $0, width: width) }
+                    }
                 }
             }
         }

@@ -316,12 +316,7 @@ private struct FloatingArt: View {
                         neighbor(next, radius: radius).offset(x: swipe.offset + swipe.stride).opacity(dragging ? 1 : 0)
                     }
                 }
-                ZStack {
-                    Artwork(url: shown.artwork, radius: radius, pixels: 1200)
-                        .id(shown.id)
-                        .transition(swipe.swiped ? .identity : .opacity.animation(.easeInOut(duration: 0.3)))
-                }
-                .clipShape(ThemeLook.coverShape(circle: false, radius: radius))
+                PlayerCover(track: shown, radius: radius, compact: compact)
                 .themedShadow(color: .black.opacity(compact ? 0.25 : 0.45), radius: compact ? 8 : 28, y: compact ? 4 : 14)
                 .offset(x: swipe.offset)
             }
