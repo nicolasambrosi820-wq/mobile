@@ -72,6 +72,7 @@ struct SettingsScreen: View {
     @State private var scrobbling = false
     @State private var spotifyImport = false
     @AppStorage("haptics.enabled") private var haptics = true
+    @AppStorage("player.background") private var playerBackground = PlayerBackgroundStyle.liquid.rawValue
 
     var body: some View {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -98,22 +99,43 @@ struct SettingsScreen: View {
                 }
                 .buttonStyle(RowPressStyle())
                 GroupDivider()
-                GroupTitle(title: "Display")
+                GroupTitle(title: "Look & feel")
                 SettingRow(title: String(localized: "Appearance"), subtitle: String(localized: "Theme, colors and text size")) { router.open(.appearance) }
+                SettingRow(title: String(localized: "Player background"), subtitle: String(localized: "Made from each song's cover")) {
+                    Menu {
+                        Picker("", selection: $playerBackground) {
+                            ForEach(PlayerBackgroundStyle.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(PlayerBackgroundStyle(rawValue: playerBackground)?.title ?? "")
+                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold))
+                        }
+                        .mono(.labelLarge).foregroundStyle(Mono.muted)
+                    }
+                }
+                AppIconPicker()
+                SettingRow(title: String(localized: "Vibrations"), subtitle: String(localized: "Light taps on play, likes and the record"), action: { haptics.toggle() }) {
+                    Toggle("", isOn: $haptics).labelsHidden().toggleStyle(MonoToggleStyle())
+                }
                 SettingRow(title: String(localized: "Language"), subtitle: appLanguage) {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
                 GroupDivider()
                 GroupTitle(title: "Sound & quality")
-                ForEach(StreamQuality.allCases, id: \.self) { q in
-                    SettingRow(title: q.label, subtitle: q.detail, action: { player.setQuality(q) }) {
-                        Radio(on: library.state.quality == q)
+                SettingRow(title: String(localized: "Streaming quality"), subtitle: library.state.quality.detail) {
+                    Menu {
+                        Picker("", selection: Binding(get: { library.state.quality }, set: { player.setQuality($0) })) {
+                            ForEach(StreamQuality.allCases, id: \.self) { Text($0.label).tag($0) }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(library.state.quality.label)
+                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold))
+                        }
+                        .mono(.labelLarge).foregroundStyle(Mono.muted)
                     }
                 }
-                Text("Applies to songs you start after changing it.")
-                    .mono(.bodySmall).foregroundStyle(Mono.faint)
-                    .padding(.horizontal, 20).padding(.vertical, 4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 NavigationLink { HiFiSettingsScreen().bottomBarInset() } label: {
                     SettingRow(title: "Hi-Fi", subtitle: String(localized: "Loudness, spectrum analyzer and signal path")) {
                         Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Mono.faint)
@@ -147,12 +169,6 @@ struct SettingsScreen: View {
                 }
                 if devices.enabled {
                     SettingRow(title: String(localized: "Device Name"), subtitle: devices.name) { renaming = true }
-                }
-                GroupDivider()
-                GroupTitle(title: "App icon")
-                AppIconPicker()
-                SettingRow(title: String(localized: "Vibrations"), subtitle: String(localized: "Light taps on play, likes and the record"), action: { haptics.toggle() }) {
-                    Toggle("", isOn: $haptics).labelsHidden().toggleStyle(MonoToggleStyle())
                 }
                 GroupDivider()
                 GroupTitle(title: "Library")

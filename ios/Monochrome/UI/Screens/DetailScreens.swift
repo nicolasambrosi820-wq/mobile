@@ -210,9 +210,12 @@ private struct AlbumHeader: View {
             Turntable(page: page, accent: accent)
                 .padding(.horizontal, -24)
                 .padding(.bottom, 8)
-            Text("Drag the tonearm onto the record to pick a song · tap the sleeve to flip it")
-                .mono(.bodySmall).foregroundStyle(Mono.faint).multilineTextAlignment(.center)
-                .padding(.bottom, 16)
+            if UserDefaults.standard.integer(forKey: "hint.turntable") < 3 {
+                Text("Drag the tonearm onto the record to pick a song · tap the sleeve to flip it")
+                    .mono(.bodySmall).foregroundStyle(Mono.faint).multilineTextAlignment(.center)
+                    .padding(.bottom, 16)
+                    .onAppear { UserDefaults.standard.set(UserDefaults.standard.integer(forKey: "hint.turntable") + 1, forKey: "hint.turntable") }
+            }
             Text(album.title).mono(.headlineMedium).foregroundStyle(Mono.text).multilineTextAlignment(.center).lineLimit(3)
             HStack(spacing: 0) {
                 ForEach(Array(album.artists.enumerated()), id: \.offset) { i, a in
@@ -278,7 +281,7 @@ private struct ArtistContent: View {
         let following = library.isFollowing(artist.id)
         DetailScaffold(title: artist.name, tint: accent, threshold: 320) {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ArtistDepthHero(url: page.banner ?? artist.avatar, name: artist.name, accent: accent)
+                ParallaxHero(url: page.banner ?? artist.avatar, name: artist.name)
                 DetailActions(tracks: page.topTracks, from: artist.name, leading: AnyView(HStack(spacing: 4) {
                     PillButton(title: following ? String(localized: "Following") : String(localized: "Follow"), icon: following ? "checkmark" : nil) { library.toggleArtist(artist) }
                     RadioMixButtons(kind: .artist, id: artist.id, title: artist.name, mix: MixIds.artist(artist.id))

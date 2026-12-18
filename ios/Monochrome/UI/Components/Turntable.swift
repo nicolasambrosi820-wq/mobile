@@ -124,7 +124,7 @@ struct Turntable: View {
             }
             .coordinateSpace(.named("turntable"))
         }
-        .frame(height: 330)
+        .frame(height: 290)
         .task {
             withAnimation(.spring(ratio: 0.75, stiffness: 130)) { appeared = true }
             try? await Task.sleep(for: .milliseconds(380))

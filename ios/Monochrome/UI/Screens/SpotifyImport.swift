@@ -339,3 +339,26 @@ private struct DocumentPicker: UIViewControllerRepresentable {
         }
     }
 }
+
+
+/// One "Import" button for both Spotify and playlist files.
+struct ImportMenuButton: View {
+    @State private var spotify = false
+    @State private var playlistFile = false
+
+    var body: some View {
+        Menu {
+            Button { spotify = true } label: { Label("From Spotify", systemImage: "music.note.list") }
+            Button { playlistFile = true } label: { Label("Playlist file (CSV, M3U…)", systemImage: "doc") }
+        } label: {
+            Label("Import", systemImage: "square.and.arrow.down")
+                .mono(.labelLarge)
+                .foregroundStyle(Mono.text)
+                .padding(.horizontal, 16)
+                .frame(height: 38)
+                .background(Mono.raised, in: Capsule())
+        }
+        .sheet(isPresented: $spotify) { SpotifyImportSheet() }
+        .sheet(isPresented: $playlistFile) { PlaylistImportSheet() }
+    }
+}

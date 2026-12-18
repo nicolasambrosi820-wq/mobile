@@ -252,8 +252,7 @@ private struct PlaylistsPage: View {
                     HStack(spacing: 10) {
                         PillButton(title: String(localized: "New playlist"), icon: "plus") { creating = true }
                         PillButton(title: String(localized: "New folder"), icon: "folder.badge.plus") { creatingFolder = true }
-                        SpotifyImportButton()
-                        ImportPlaylistButton()
+                        ImportMenuButton()
                     }
                     .padding(.horizontal, 20)
                 }

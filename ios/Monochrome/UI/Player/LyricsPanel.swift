@@ -132,8 +132,6 @@ struct LyricsPanel: View {
     private func controls(_ lyrics: Lyrics) -> some View {
         HStack(spacing: 8) {
             Spacer()
-            LyricsChip(title: "Romanization", on: romanize) { romanize.toggle() }
-            LyricsChip(title: "Translate to English", on: translate) { translate.toggle() }
             Menu {
                 if lyrics.synced?.isEmpty == false {
                     Section("Sync offset \(String(format: "%+.1fs", Double(offset) / 1000))") {

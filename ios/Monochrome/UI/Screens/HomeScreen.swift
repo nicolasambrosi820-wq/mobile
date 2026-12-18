@@ -55,7 +55,6 @@ struct HomeScreen: View {
     private var header: some View {
         HStack(spacing: 0) {
             Text(greeting).mono(.headlineLarge).foregroundStyle(Mono.text).frame(maxWidth: .infinity, alignment: .leading)
-            IconButton(icon: "chart.bar.fill", size: 19, frame: 44, glass: true) { router.open(.wrapped) }
             IconButton(icon: "clock.arrow.circlepath", size: 20, frame: 44, glass: true) { router.open(.collection(.history)) }
             IconButton(icon: "gearshape", size: 20, frame: 44, glass: true) { router.open(.settings) }
         }
@@ -88,6 +87,9 @@ struct HomeScreen: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
+        }
+        if PlayLog.shared.events.count >= 20 {
+            WrappedCard().padding(.horizontal, 16).padding(.bottom, 8)
         }
         if !hasActivity {
             Welcome()
@@ -435,5 +437,33 @@ private struct WelcomeSearchLabel: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 13)
         .contentShape(Rectangle())
+    }
+}
+
+
+/// Small entry to "Your Wrapped", shown once there is enough listening history.
+private struct WrappedCard: View {
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        let stats = WrappedStats(events: PlayLog.shared.events, period: .month)
+        Button { router.open(.wrapped) } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "chart.bar.fill")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(LinearGradient(colors: [Color(white: 0.35), Color(white: 0.12)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Your Wrapped").mono(.titleSmall).foregroundStyle(Mono.text)
+                    Text(String(localized: "\(stats.minutes) minutes this month")).mono(.bodySmall).foregroundStyle(Mono.muted)
+                }
+                Spacer()
+                Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Mono.faint)
+            }
+            .padding(10)
+            .background(Mono.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(PressStyle(scale: 0.98))
     }
 }

@@ -75,7 +75,7 @@ struct FullPlayer: View {
             GeometryReader { geo in
                 ZStack {
                     Color.black
-                    AnimatedBackdrop(artwork: track.artwork, accent: accent, playing: player.isPlaying)
+                    PlayerBackground(artwork: track.artwork, accent: accent, playing: player.isPlaying)
                     VStack(spacing: 0) {
                         TopBar(track: track)
                         panels(track)
@@ -89,12 +89,6 @@ struct FullPlayer: View {
                         HStack {
                             HStack(spacing: 0) {
                                 ToggleIcon(icon: "quote.bubble", active: router.panel == .lyrics) { switchPanel(.lyrics) }
-                                ToggleIcon(icon: "chart.bar.xaxis", active: HiFiSettings.shared.spectrumInPlayer) {
-                                    withAnimation(.spring(ratio: 0.86, stiffness: 340)) {
-                                        HiFiSettings.shared.spectrumInPlayer.toggle()
-                                        if router.panel != .art { router.panel = .art }
-                                    }
-                                }
                             }
                             Spacer()
                             Spacer()
@@ -474,7 +468,7 @@ struct ToggleIcon: View {
                     .font(.system(size: 19, weight: .medium))
                     .foregroundStyle(active ? .white : .white.opacity(0.55))
                     .frame(width: 46, height: 46)
-                    .glassToggle(active)
+                Circle().fill(.white).frame(width: 4, height: 4).padding(.bottom, 3).opacity(active ? 1 : 0)
             }
         }
         .buttonStyle(PressStyle(scale: 0.88))
@@ -610,9 +604,6 @@ private struct WidePlayer: View {
                     HStack {
                         HStack(spacing: 0) {
                             ToggleIcon(icon: "quote.bubble", active: !showQueue) { select(.lyrics) }
-                            ToggleIcon(icon: "chart.bar.xaxis", active: HiFiSettings.shared.spectrumInPlayer) {
-                                withAnimation(.spring(ratio: 0.86, stiffness: 340)) { HiFiSettings.shared.spectrumInPlayer.toggle() }
-                            }
                         }
                         Spacer()
                         Spacer()

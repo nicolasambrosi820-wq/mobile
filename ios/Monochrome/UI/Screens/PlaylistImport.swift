@@ -24,7 +24,7 @@ private struct MissingReport {
     let entries: [ImportEntry]
 }
 
-private struct PlaylistImportSheet: View {
+struct PlaylistImportSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(LibraryStore.self) private var library
     @Environment(Router.self) private var router
