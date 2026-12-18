@@ -45,7 +45,7 @@ struct SoftCover: View {
 struct DetailActions: View {
     let tracks: [Track]
     let from: String
-    var leading: AnyView = AnyView(EmptyView())
+    var leading: AnyView? = nil
     @Environment(PlayerEngine.self) private var player
     @Environment(\.accent) private var accent
     var tint: Color?
@@ -53,10 +53,15 @@ struct DetailActions: View {
     var body: some View {
         let here = tracks.contains { $0.id == player.currentTrack?.id }
         HStack(spacing: 0) {
-            leading
+            if let leading {
+                leading
+                    .padding(.horizontal, 6)
+                    .glassCapsule(fallback: .clear)
+            }
             Spacer()
             if !tracks.isEmpty {
-                IconButton(icon: "shuffle", size: 22, color: Mono.muted, frame: 48) {
+                IconButton(icon: "shuffle", size: 20, color: Mono.text, frame: 50, glass: true) {
+                    Haptics.tick()
                     player.play(tracks, shuffle: true, from: from)
                 }
                 .padding(.trailing, 8)

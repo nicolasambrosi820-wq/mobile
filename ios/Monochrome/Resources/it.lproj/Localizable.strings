@@ -2659,3 +2659,4 @@
 "Turn the Equalizer off, or set every band and the preamp to 0 dB." = "Disattiva l'equalizzatore, oppure metti tutte le bande e il preamp a 0 dB.";
 "Turn Loudness off, or listen at full volume where it does nothing." = "Disattiva il Loudness, oppure ascolta al volume massimo, dove non interviene.";
 "iOS converts everything to %@ for this output. It isn't the app: use a USB DAC or headphones that accept %@ to avoid it." = "iOS converte tutto a %@ per questa uscita. Non dipende dall'app: per evitarlo usa un DAC USB o cuffie che accettano %@.";
+"Pull the record out · turn the sleeve · tap it to read the credits" = "Sfila il disco · gira la copertina · toccala per i crediti";

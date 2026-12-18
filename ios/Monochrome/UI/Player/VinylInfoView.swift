@@ -11,7 +11,9 @@ struct VinylInfoView: View {
     @State private var yaw: Double = -24
     @State private var pitch: Double = 8
     @State private var dragStart: (yaw: Double, pitch: Double)?
-    @State private var discOut = false
+    /// 0 = disc inside the sleeve, 1 = fully pulled out.
+    @State private var pull: CGFloat = 0
+    @State private var pullStart: CGFloat?
     @State private var lastStep = 0
     @State private var page: AlbumPage?
     @State private var credits: SongCredits?
@@ -28,10 +30,8 @@ struct VinylInfoView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let side = min(geo.size.width - 96, 340)
-            ZStack {
-                backdrop
-                ScrollView {
+            let side = min(geo.size.width * 0.62, 320)
+            ScrollView {
                     VStack(spacing: 0) {
                         HStack {
                             IconButton(icon: "xmark", size: 18, color: .white, frame: 44, glass: true) { dismiss() }
@@ -41,13 +41,10 @@ struct VinylInfoView: View {
                         .padding(.top, 8)
 
                         record(side: side)
-                            .frame(height: side + 80)
+                            .frame(width: min(geo.size.width, 560), height: side + 80)
                             .padding(.top, 12)
-                            .contentShape(Rectangle())
-                            .gesture(drag)
-                            .onTapGesture { flip() }
 
-                        Text(showingBack ? String(localized: "Turn it back to see the record") : String(localized: "Drag to turn it · tap to flip and read the credits"))
+                        Text(showingBack ? String(localized: "Turn it back to see the record") : String(localized: "Pull the record out · turn the sleeve · tap it to read the credits"))
                             .mono(.bodySmall)
                             .foregroundStyle(.white.opacity(0.55))
                             .padding(.top, 6)
@@ -60,17 +57,18 @@ struct VinylInfoView: View {
                         }
                         Color.clear.frame(height: 40)
                     }
-                    .frame(maxWidth: 560)
+                    .frame(width: min(geo.size.width, 560))
                     .frame(maxWidth: .infinity)
                 }
                 .scrollIndicators(.hidden)
-            }
+                .frame(width: geo.size.width, height: geo.size.height)
         }
+        .background { backdrop }
         .preferredColorScheme(.dark)
         .task {
             try? await Task.sleep(for: .milliseconds(250))
-            withAnimation(.spring(ratio: 0.72, stiffness: 160)) { discOut = true }
-            Haptics.soft(0.6)
+            withAnimation(.spring(ratio: 0.72, stiffness: 160)) { pull = 0.45 }
+            Haptics.soft(0.5)
         }
         .task { await load() }
     }
@@ -78,19 +76,42 @@ struct VinylInfoView: View {
     // MARK: - Record
 
     private func record(side: CGFloat) -> some View {
-        ZStack {
+        let out = showingBack ? 0 : pull
+        return ZStack {
             Disc(artwork: track.artwork, spinning: isCurrent && player.isPlaying)
                 .frame(width: side * 0.96, height: side * 0.96)
-                .offset(x: discOut && !showingBack ? side * 0.40 : 0)
+                .offset(x: out * side * 0.66)
                 .opacity(showingBack ? 0 : 1)
+                .highPriorityGesture(discDrag(side: side))
             Sleeve(track: track, back: showingBack, side: side, year: page?.album.year, label: page?.album.label)
                 .frame(width: side, height: side)
+                .contentShape(Rectangle())
+                .gesture(drag)
+                .onTapGesture { flip() }
         }
-        .offset(x: discOut && !showingBack ? -side * 0.16 : 0)
+        .offset(x: -out * side * 0.30)
         .rotation3DEffect(.degrees(yaw), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
         .rotation3DEffect(.degrees(pitch), axis: (x: 1, y: 0, z: 0), perspective: 0.45)
         .shadow(color: .black.opacity(0.55), radius: 30, y: 24)
         .animation(.spring(ratio: 0.8, stiffness: 180), value: showingBack)
+    }
+
+    /// Slide the record in and out of the sleeve with a finger.
+    private func discDrag(side: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 1)
+            .onChanged { v in
+                if pullStart == nil { pullStart = pull }
+                let facing = cos(normalized * .pi / 180) >= 0 ? 1.0 : -1.0
+                let new = min(1.08, max(0, pullStart! + v.translation.width * facing / (side * 0.66)))
+                if (pull < 0.98) != (new < 0.98) || (pull > 0.02) != (new > 0.02) { Haptics.soft(0.5) }
+                pull = new
+            }
+            .onEnded { v in
+                pullStart = nil
+                let target: CGFloat = pull + v.predictedEndTranslation.width / (side * 3) > 0.5 ? 1 : 0
+                withAnimation(.spring(ratio: 0.7, stiffness: 200)) { pull = target }
+                Haptics.thunk()
+            }
     }
 
     private var drag: some Gesture {
@@ -100,7 +121,7 @@ struct VinylInfoView: View {
                 let wasBack = showingBack
                 yaw = dragStart!.yaw + v.translation.width * 0.55
                 pitch = min(28, max(-28, dragStart!.pitch - v.translation.height * 0.18))
-                let step = Int((yaw / 12).rounded(.down))
+                let step = Int((yaw / 60).rounded(.down))
                 if step != lastStep { lastStep = step; Haptics.tick() }
                 if wasBack != showingBack { Haptics.thunk() }
             }
@@ -136,6 +157,7 @@ struct VinylInfoView: View {
                 .opacity(0.55)
             LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom)
         }
+        .clipped()
         .ignoresSafeArea()
     }
 

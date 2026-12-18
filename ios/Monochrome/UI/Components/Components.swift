@@ -362,9 +362,9 @@ struct PlayCircle: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button { Haptics.tap(); action() } label: {
             ZStack {
-                Circle().fill(color)
+                Color.clear.glassTinted(color)
                 PlayPauseIcon(playing: playing, color: color.contrasting, size: size * 0.5)
             }
             .frame(width: size, height: size)
