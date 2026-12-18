@@ -166,41 +166,77 @@ private struct VUMeter: View {
     let level: Double
     let label: String
 
+    private static let face = LinearGradient(colors: [Color(red: 1, green: 0.93, blue: 0.75), Color(red: 0.95, green: 0.82, blue: 0.55)], startPoint: .top, endPoint: .bottom)
+
     var body: some View {
         GeometryReader { g in
-            let w = g.size.width, h = g.size.height
-            let angle = -48 + 96 * level
+            let w: CGFloat = g.size.width
+            let h: CGFloat = g.size.height
+            let angle: Double = -48 + 96 * level
             ZStack {
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(LinearGradient(colors: [Color(red: 1, green: 0.93, blue: 0.75), Color(red: 0.95, green: 0.82, blue: 0.55)], startPoint: .top, endPoint: .bottom))
-                // Scale
-                Canvas { c, size in
-                    let pivot = CGPoint(x: size.width / 2, y: size.height * 1.05)
-                    let r = size.height * 0.85
-                    for i in 0...10 {
-                        let a = (-48 + Double(i) * 9.6) * .pi / 180
-                        let outer = CGPoint(x: pivot.x + r * sin(a), y: pivot.y - r * cos(a))
-                        let inner = CGPoint(x: pivot.x + (r - 8) * sin(a), y: pivot.y - (r - 8) * cos(a))
-                        var p = Path()
-                        p.move(to: inner); p.addLine(to: outer)
-                        c.stroke(p, with: .color(i >= 8 ? .red : .black.opacity(0.7)), lineWidth: 1.5)
-                    }
-                }
-                Text("VU").font(.system(size: h * 0.16, weight: .bold, design: .serif)).foregroundStyle(.black.opacity(0.6))
-                    .offset(y: h * 0.12)
-                Text(label).font(.system(size: h * 0.1, weight: .bold)).foregroundStyle(.black.opacity(0.5))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(6)
-                // Needle
-                Capsule().fill(Color.black)
-                    .frame(width: 2, height: h * 0.85)
-                    .offset(y: -h * 0.425)
-                    .rotationEffect(.degrees(angle))
-                    .position(x: w / 2, y: h * 1.05)
-                    .animation(.interpolatingSpring(stiffness: 160, damping: 14), value: angle)
+                RoundedRectangle(cornerRadius: 6).fill(Self.face)
+                VUScale()
+                VULabels(label: label, h: h)
+                VUNeedle(angle: angle, w: w, h: h)
             }
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.black.opacity(0.4), lineWidth: 2))
         }
+    }
+}
+
+private struct VUScale: View {
+    var body: some View {
+        Canvas { c, size in
+            let px: CGFloat = size.width / 2
+            let py: CGFloat = size.height * 1.05
+            let r: CGFloat = size.height * 0.85
+            for i in 0...10 {
+                let a: Double = (-48 + Double(i) * 9.6) * Double.pi / 180
+                let sx: CGFloat = CGFloat(sin(a))
+                let cy: CGFloat = CGFloat(cos(a))
+                var p = Path()
+                p.move(to: CGPoint(x: px + (r - 8) * sx, y: py - (r - 8) * cy))
+                p.addLine(to: CGPoint(x: px + r * sx, y: py - r * cy))
+                let color: Color = i >= 8 ? .red : Color.black.opacity(0.7)
+                c.stroke(p, with: .color(color), lineWidth: 1.5)
+            }
+        }
+    }
+}
+
+private struct VULabels: View {
+    let label: String
+    let h: CGFloat
+
+    var body: some View {
+        ZStack {
+            Text("VU")
+                .font(.system(size: h * 0.16, weight: .bold, design: .serif))
+                .foregroundStyle(Color.black.opacity(0.6))
+                .offset(y: h * 0.12)
+            Text(label)
+                .font(.system(size: h * 0.1, weight: .bold))
+                .foregroundStyle(Color.black.opacity(0.5))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .padding(6)
+        }
+    }
+}
+
+private struct VUNeedle: View {
+    let angle: Double
+    let w: CGFloat
+    let h: CGFloat
+
+    var body: some View {
+        Capsule()
+            .fill(Color.black)
+            .frame(width: 2, height: h * 0.85)
+            .offset(y: -h * 0.425)
+            .rotationEffect(.degrees(angle))
+            .position(x: w / 2, y: h * 1.05)
+            .animation(.interpolatingSpring(stiffness: 160, damping: 14), value: angle)
     }
 }
 
