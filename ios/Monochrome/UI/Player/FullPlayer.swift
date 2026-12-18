@@ -591,18 +591,14 @@ private struct WidePlayer: View {
                         SeekBar()
                     }
                     Controls()
-                    HStack {
-                        HStack(spacing: 0) {
-                            ToggleIcon(icon: "quote.bubble", active: !showQueue) { select(.lyrics) }
-                        }
-                        Spacer()
-                        Spacer()
-                        HStack(spacing: 0) {
-                            DevicesButton()
-                            ToggleIcon(icon: "list.bullet", active: showQueue) { select(.queue) }
-                        }
+                    HStack(spacing: 0) {
+                        ToggleIcon(icon: "quote.bubble", active: !showQueue) { select(.lyrics) }
+                        Spacer(minLength: 0)
+                        DevicesButton()
+                        Spacer(minLength: 0)
+                        ToggleIcon(icon: "list.bullet", active: showQueue) { select(.queue) }
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                 }
                 .frame(maxWidth: 560)

@@ -15,8 +15,19 @@ struct OutputLink: Equatable {
     var estimated: Bool
     var lossless: Bool
 
+    var icon: String {
+        switch kind {
+        case .airplay: "airplayaudio"
+        case .wired: "cable.connector"
+        case .speaker: "speaker.wave.2"
+        default: "headphones"
+        }
+    }
+
     var kBytesPerSecond: Double { Double(kbps) / 8 }
     var isWireless: Bool { kind == .bluetooth || kind == .bluetoothCall || kind == .bluetoothLE || kind == .airplay }
+    /// Anything other than the device's own speaker: headphones, DAC, AirPlay receiver, amplifier.
+    var isExternal: Bool { kind != .speaker }
 
     var short: String {
         let hz = String(format: "%.1f kHz", sampleRate / 1000)
@@ -25,7 +36,8 @@ struct OutputLink: Equatable {
 
     @MainActor static func current(probe: AudioProbe?) -> OutputLink {
         let session = AVAudioSession.sharedInstance()
-        let port = session.currentRoute.outputs.first
+        let outputs = session.currentRoute.outputs
+        let port = outputs.first(where: { $0.portType == .airPlay }) ?? outputs.first
         let name = port?.portName ?? String(localized: "Output")
         let rate = session.sampleRate
         let channels = max(1, session.outputNumberOfChannels)
@@ -46,8 +58,10 @@ struct OutputLink: Equatable {
             return OutputLink(kind: .bluetoothLE, name: name, codec: "LC3", sampleRate: rate,
                               bits: String(localized: "~16-bit (lossy)"), kbps: 160, estimated: true, lossless: false)
         case .airPlay?:
+            // AirPlay 2 streams lossless ALAC, but always at 16-bit / 44.1 kHz: Hi-Res files are reduced.
+            let fits = (probe?.bitDepth ?? 16) <= 16 && (probe?.sampleRate ?? 44_100) <= 44_100
             return OutputLink(kind: .airplay, name: name, codec: "ALAC", sampleRate: 44_100,
-                              bits: "16-bit", kbps: 44_100 * 16 * 2 / 1000, estimated: true, lossless: true)
+                              bits: "16-bit", kbps: 44_100 * 16 * 2 / 1000, estimated: false, lossless: (probe?.lossless ?? false) && fits)
         case .builtInSpeaker?, .builtInReceiver?:
             return OutputLink(kind: .speaker, name: name, codec: "PCM", sampleRate: rate,
                               bits: "\(srcBits)-bit", kbps: pcm, estimated: false, lossless: probe?.lossless ?? false)
@@ -84,12 +98,12 @@ struct OutputLinkBadge: View {
     var body: some View {
         let _ = monitor.tick
         let link = OutputLink.current(probe: player.probe)
-        if enabled, link.isWireless {
+        if enabled, link.isExternal {
             Button { details = true } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: link.kind == .airplay ? "airplayaudio" : "headphones")
+                    Image(systemName: link.icon)
                         .font(.system(size: 10, weight: .bold))
-                    Text(link.short).monospacedDigit()
+                    Text(link.isWireless ? link.short : link.name + " · " + link.short).monospacedDigit().lineLimit(1)
                 }
                 .mono(.labelSmall)
                 .foregroundStyle(link.lossless ? Color.green : Color.orange)
@@ -119,7 +133,7 @@ struct OutputLinkCard: View {
         }()
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Image(systemName: link.kind == .airplay ? "airplayaudio" : "headphones")
+                Image(systemName: link.icon)
                 Text(link.name).lineLimit(1)
                 Spacer()
                 Text(link.codec)
@@ -133,7 +147,7 @@ struct OutputLinkCard: View {
                 GridRow {
                     Text("").gridColumnAlignment(.leading)
                     Text("File").foregroundStyle(Mono.faint)
-                    Text("Headphones").foregroundStyle(Mono.faint)
+                    Text(link.kind == .bluetooth || link.kind == .bluetoothCall || link.kind == .bluetoothLE ? "Headphones" : "Output").foregroundStyle(Mono.faint)
                 }
                 row(String(localized: "Data rate"),
                     srcKbps.map { String(format: "%.0f KB/s", Double($0) / 8) } ?? "—",
@@ -177,7 +191,9 @@ struct OutputLinkCard: View {
         case .bluetoothLE:
             return String(localized: "Bluetooth LE Audio (LC3). Lossy; the figures are an estimate.")
         case .airplay:
-            return String(localized: "AirPlay sends lossless ALAC at 16-bit / 44.1 kHz.")
+            return link.lossless
+                ? String(localized: "AirPlay sends lossless ALAC at 16-bit / 44.1 kHz: this song arrives complete.")
+                : String(localized: "AirPlay sends lossless ALAC but only at 16-bit / 44.1 kHz, so Hi-Res songs are reduced. For full Hi-Res, connect the amplifier with a USB DAC.")
         default:
             return String(localized: "Wired output: the audio arrives digitally, with nothing lost on the way.")
         }

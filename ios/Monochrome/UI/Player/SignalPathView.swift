@@ -42,7 +42,7 @@ struct SignalPathView: View {
 
                     let _ = OutputMonitor.shared.tick
                     let link = OutputLink.current(probe: player.probe)
-                    if link.isWireless {
+                    if link.isExternal {
                         OutputLinkCard(link: link, probe: player.probe)
                     }
 
@@ -188,6 +188,16 @@ struct SignalPathView: View {
         let outRate = session.sampleRate
         let resampled = probe?.sampleRate.map { abs(Double($0) - outRate) > 1 } ?? false
         let link = OutputLink.current(probe: probe)
+        if link.kind == .airplay {
+            out.append(Stage(
+                icon: "airplayaudio",
+                title: link.name,
+                detail: "AirPlay · ALAC 16-bit · 44.1 kHz · \(link.kbps) kbps",
+                alters: !link.lossless,
+                fix: String(localized: "AirPlay is limited to 16-bit / 44.1 kHz. For Hi-Res, connect the amplifier with a USB DAC.")
+            ))
+            return out
+        }
         if link.isWireless && !link.lossless {
             out.append(Stage(
                 icon: "headphones",

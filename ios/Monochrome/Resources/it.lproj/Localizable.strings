@@ -2711,3 +2711,6 @@
 "queue.chip.like" = "Mi piace";
 "queue.chip.download" = "Scarica";
 "queue.chip.clear" = "Svuota";
+"AirPlay sends lossless ALAC at 16-bit / 44.1 kHz: this song arrives complete." = "AirPlay invia ALAC lossless a 16 bit / 44,1 kHz: questo brano arriva completo.";
+"AirPlay sends lossless ALAC but only at 16-bit / 44.1 kHz, so Hi-Res songs are reduced. For full Hi-Res, connect the amplifier with a USB DAC." = "AirPlay invia ALAC lossless ma solo a 16 bit / 44,1 kHz, quindi i brani Hi-Res vengono ridotti. Per l'Hi-Res completo collega l'ampli con un DAC USB.";
+"AirPlay is limited to 16-bit / 44.1 kHz. For Hi-Res, connect the amplifier with a USB DAC." = "AirPlay è limitato a 16 bit / 44,1 kHz. Per l'Hi-Res collega l'ampli con un DAC USB.";
