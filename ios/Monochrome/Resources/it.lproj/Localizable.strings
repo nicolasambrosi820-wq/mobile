@@ -2603,3 +2603,17 @@
 "Show in player" = "Mostra nel player";
 "Frequency bars under the cover while music plays" = "Barre delle frequenze sotto la copertina mentre ascolti";
 "See every stage the audio goes through and whether it is bit-perfect" = "Vedi ogni fase che attraversa l'audio e se è bit-perfect";
+"Bring your Spotify music" = "Porta qui la tua musica di Spotify";
+"Pick the file exported from Spotify (CSV, or the ZIP with all your playlists). Liked songs and every playlist are imported in one go." = "Scegli il file esportato da Spotify (CSV, oppure lo ZIP con tutte le playlist). Preferiti e playlist vengono importati tutti insieme.";
+"Don't have the file? Export it here" = "Non hai il file? Esportalo da qui";
+"Couldn't read this file. Use the CSV or ZIP exported from Spotify." = "Non riesco a leggere questo file. Usa il CSV o lo ZIP esportato da Spotify.";
+"Import from Spotify" = "Importa da Spotify";
+"Bring your liked songs and playlists over in one go" = "Porta qui preferiti e playlist in un colpo solo";
+"Import complete" = "Importazione completata";
+"Importing" = "Importazione";
+"Playlist %lld of %lld" = "Playlist %lld di %lld";
+"%lld of %lld songs" = "%lld di %lld brani";
+"%lld liked songs" = "%lld brani preferiti";
+"%lld playlists · %lld songs" = "%lld playlist · %lld brani";
+"%lld songs weren't found" = "%lld brani non trovati";
+"You can keep the app open while it finishes." = "Tieni l'app aperta finché finisce.";

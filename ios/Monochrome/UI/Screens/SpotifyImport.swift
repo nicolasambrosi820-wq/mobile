@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import WebKit
 
 /// "Import from Spotify": runs Exportify inside the app, catches the exported file and imports everything.
@@ -34,6 +35,8 @@ struct SpotifyImportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var state = SpotifyImportState()
     @State private var task: Task<Void, Never>?
+    @State private var picking = false
+    @State private var showWeb = false
 
     var body: some View {
         NavigationStack {
@@ -61,10 +64,47 @@ struct SpotifyImportSheet: View {
             }
         }
         .interactiveDismissDisabled(state.phase == .importing)
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.commaSeparatedText, .zip, .plainText, .data], allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result else { return }
+            loadFiles(urls)
+        }
         .onDisappear { task?.cancel() }
     }
 
-    private var webPhase: some View {
+    @ViewBuilder private var webPhase: some View {
+        if showWeb { exportifyPhase } else { choosePhase }
+    }
+
+    private var choosePhase: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            Image(systemName: "arrow.down.doc.fill").font(.system(size: 46)).foregroundStyle(Mono.text)
+            Text("Bring your Spotify music").mono(.headlineSmall).foregroundStyle(Mono.text)
+            Text("Pick the file exported from Spotify (CSV, or the ZIP with all your playlists). Liked songs and every playlist are imported in one go.")
+                .mono(.bodyMedium).foregroundStyle(Mono.muted).multilineTextAlignment(.center).padding(.horizontal, 24)
+            if let e = state.error {
+                Text(e).mono(.bodySmall).foregroundStyle(Mono.error).multilineTextAlignment(.center).padding(.horizontal, 24)
+            }
+            Button { picking = true } label: {
+                Label("Choose file", systemImage: "folder")
+                    .mono(.titleMedium)
+                    .foregroundStyle(Mono.onText)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background(Capsule().fill(Mono.text))
+            }
+            .buttonStyle(PressStyle())
+            .padding(.horizontal, 24)
+            .padding(.top, 8)
+            Button { withAnimation { showWeb = true } } label: {
+                Text("Don't have the file? Export it here").mono(.titleSmall).foregroundStyle(Mono.muted).underline()
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 4)
+            Spacer()
+        }
+    }
+
+    private var exportifyPhase: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "1.circle.fill")
@@ -123,14 +163,29 @@ struct SpotifyImportSheet: View {
         .padding(20)
     }
 
-    private func handleDownload(name: String, data: Data) {
+    private func loadFiles(_ urls: [URL]) {
+        var items: [(String, Data)] = []
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            if let d = try? Data(contentsOf: url) { items.append((url.lastPathComponent, d)) }
+        }
+        handleFiles(items)
+    }
+
+    private func handleDownload(name: String, data: Data) { handleFiles([(name, data)]) }
+
+    private func handleFiles(_ items: [(String, Data)]) {
+        state.error = nil
         var files: [(String, String)] = []
-        if ZipReader.isZip(data) {
-            for e in ZipReader.entries(data) where e.name.lowercased().hasSuffix(".csv") {
-                files.append((e.name, String(data: e.data, encoding: .utf8) ?? String(decoding: e.data, as: UTF8.self)))
+        for (name, data) in items {
+            if ZipReader.isZip(data) {
+                for e in ZipReader.entries(data) where e.name.lowercased().hasSuffix(".csv") {
+                    files.append((e.name, String(data: e.data, encoding: .utf8) ?? String(decoding: e.data, as: UTF8.self)))
+                }
+            } else {
+                files.append((name, String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)))
             }
-        } else {
-            files.append((name, String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)))
         }
         var parsed: [(name: String, liked: Bool, playlist: ParsedPlaylist)] = []
         for (file, text) in files {
@@ -141,7 +196,7 @@ struct SpotifyImportSheet: View {
             parsed.append((title, liked, p))
         }
         guard !parsed.isEmpty, let io = model.data.playlistIO else {
-            state.error = String(localized: "Couldn't read the exported file. Try exporting again.")
+            state.error = String(localized: "Couldn't read this file. Use the CSV or ZIP exported from Spotify.")
             return
         }
         parsed.sort { $0.liked && !$1.liked }

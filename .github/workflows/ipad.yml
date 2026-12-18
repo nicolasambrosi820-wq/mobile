@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel, macos-26]
+        os: [macos-15, macos-26]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -28,20 +28,44 @@ jobs:
           if [ -n "$x" ]; then sudo xcode-select -s "$x"; fi
           xcodebuild -version
 
+      # The Rust core rarely changes: reuse the last build unless core/ changed (saves ~10 min).
+      - name: Restore core
+        id: core
+        uses: actions/cache@v4
+        with:
+          path: |
+            core/apple/MonoCoreFFI.xcframework
+            core/apple/Sources/MonochromeCore/MonochromeCore.swift
+          key: core-${{ matrix.os }}-${{ hashFiles('core/src/**', 'core/Cargo.toml', 'core/Cargo.lock', 'core/build-ios.sh', 'core/uniffi.toml', 'core/uniffi-bindgen/**', 'core/rust-toolchain.toml') }}
+
       - uses: dtolnay/rust-toolchain@master
+        if: steps.core.outputs.cache-hit != 'true'
         with:
           toolchain: 1.100.1
           targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
 
       - uses: Swatinem/rust-cache@v2
+        if: steps.core.outputs.cache-hit != 'true'
         with:
           workspaces: core
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
       - name: Build core
+        if: steps.core.outputs.cache-hit != 'true'
         run: core/build-ios.sh
+
+      - name: Install XcodeGen
+        run: |
+          curl -sSL -o /tmp/xg.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
+          unzip -q /tmp/xg.zip -d /tmp/xg
+          echo "/tmp/xg/xcodegen/bin" >> "$GITHUB_PATH"
+
+      # Reuse Xcode's build products so only changed Swift files are recompiled.
+      - name: Restore Xcode build cache
+        uses: actions/cache@v4
+        with:
+          path: ~/dd
+          key: dd-${{ matrix.os }}-${{ github.sha }}
+          restore-keys: dd-${{ matrix.os }}-
 
       - name: Archive
         working-directory: ios
@@ -54,6 +78,7 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Monochrome.xcarchive" \
+            -derivedDataPath ~/dd \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             MARKETING_VERSION="0.2.17" \
