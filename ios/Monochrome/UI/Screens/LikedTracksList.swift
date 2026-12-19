@@ -19,23 +19,31 @@ struct LikedTracksList: View {
             PillButton(title: String(localized: "Play"), icon: "play.fill", filled: true) { player.play(tracks, from: String(localized: "Liked Tracks")) }
             PillButton(title: String(localized: "Shuffle"), icon: "shuffle") { player.play(tracks, shuffle: true, from: String(localized: "Liked Tracks")) }
             Spacer(minLength: 0)
-            downloadButton
-            viewMenu
-            Button {
-                withAnimation(.spring(ratio: 0.85, stiffness: 380)) {
-                    searching.toggle()
-                    if !searching { query = "" }
-                }
+            // Everything else in one discreet menu: search, view, download all.
+            Menu {
+                Button {
+                    withAnimation(.spring(ratio: 0.85, stiffness: 380)) {
+                        searching.toggle()
+                        if !searching { query = "" }
+                    }
+                } label: { Label(searching ? String(localized: "Clear search") : String(localized: "Search liked songs"), systemImage: "magnifyingglass") }
+                Picker(selection: Binding(get: { crate ? 2 : cards ? 1 : 0 }, set: { v in
+                    withAnimation(.spring(duration: 0.4, bounce: 0)) { crate = v == 2; cards = v == 1 }
+                })) {
+                    Label(String(localized: "List view"), systemImage: "list.bullet").tag(0)
+                    Label(String(localized: "Card view"), systemImage: "square.grid.2x2").tag(1)
+                    Label(String(localized: "Crate"), systemImage: "opticaldisc").tag(2)
+                } label: { Label(String(localized: "View"), systemImage: "eye") }
+                .pickerStyle(.menu)
+                Button(action: downloadAllAction) { Label(String(localized: "Download all"), systemImage: "arrow.down.circle") }
             } label: {
-                Image(systemName: searching ? "xmark" : "magnifyingglass")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Mono.text)
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Mono.text.opacity(0.8))
                     .frame(width: 40, height: 40)
-                    .glassChip(selected: false)
-                    .clipShape(Circle())
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(PressStyle(scale: 0.9))
-            .accessibilityLabel(searching ? String(localized: "Clear search") : String(localized: "Search liked songs"))
+            .accessibilityLabel("More")
         }
         .padding(.horizontal, 20)
         .padding(.top, 14)
@@ -80,6 +88,16 @@ struct LikedTracksList: View {
             ForEach(Array(shown.enumerated()), id: \.element.id) { i, t in
                 TrackRow(track: t) { player.play(shown, start: i, from: String(localized: "Liked Tracks")) }
             }
+        }
+    }
+
+    private func downloadAllAction() {
+        switch downloads.status(tracks) {
+        case .done: router.showToast(String(localized: "All liked songs are downloaded"))
+        case .active: downloads.cancelOrRemove(tracks)
+        case .none, .partial:
+            downloads.download(tracks)
+            router.showToast(String(localized: "Downloading \(tracks.filter(\.playable).count) songs"))
         }
     }
 

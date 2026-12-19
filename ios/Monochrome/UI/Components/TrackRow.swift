@@ -23,7 +23,6 @@ struct TrackRow: View {
 
     var body: some View {
         let current = player.currentTrack?.id == track.id
-        let liked = library.isLiked(track.id)
         let playable = downloads.canPlay(track)
         let selecting = scope != nil && TrackSelection.shared.scope == scope
         HStack(spacing: 0) {
@@ -44,7 +43,7 @@ struct TrackRow: View {
                 EmptyView()
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(track.title)
+                Text(cleanTitle(track.title))
                     .mono(.titleMedium)
                     .foregroundStyle(current ? accent : Mono.text)
                     .lineLimit(1)
@@ -53,11 +52,9 @@ struct TrackRow: View {
                         EqualizerBars(playing: player.isPlaying, color: accent, size: 12).padding(.trailing, 6)
                     }
                     if track.explicit { ExplicitBadge() }
-                    if liked {
-                        Image(systemName: "heart.fill").font(.system(size: 11)).foregroundStyle(accent).padding(.trailing, 5)
-                    }
+                    // One status mark only: downloaded (liked is implied in Liked songs and in the menu).
                     DownloadMark(trackId: track.id, size: 12)
-                    Text(subtitle).mono(.bodySmall).foregroundStyle(Mono.muted).lineLimit(1)
+                    Text(subtitle).mono(.bodySmall).foregroundStyle(Mono.muted.opacity(0.85)).lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
@@ -69,7 +66,7 @@ struct TrackRow: View {
         }
         .padding(.leading, 20)
         .padding(.trailing, 4)
-        .padding(.vertical, ThemeLook.space(7))
+        .padding(.vertical, ThemeLook.space(9))
         .contentShape(Rectangle())
         .opacity(playable || selecting ? 1 : 0.4)
         .onTapGesture { if selecting { TrackSelection.shared.toggle(track) } else if playable { onTap() } }
@@ -94,4 +91,24 @@ struct TrackRow: View {
         if showDuration { parts.append(formatDuration(track.durationMs)) }
         return parts.joined(separator: " · ")
     }
+}
+
+
+/// Drops the clutter at the end of song titles in lists: "(Single Version)", "[feat. …]",
+/// "(2016 Remastered)", "- Radio Edit". Remix, Live and Acoustic stay, they are different songs.
+func cleanTitle(_ raw: String) -> String {
+    var t = raw
+    let noise = #"(?i)\s*[\(\[](?:feat\.?|ft\.?|with |single|radio|album version|remaster|\d{4} remaster|\d{4}|mono|stereo|deluxe|bonus|explicit|clean|edit\b|version\b)[^\)\]]*[\)\]]\s*$"#
+    let dash = #"(?i)\s+-\s+(?:\d{4}\s+)?(?:remaster(?:ed)?|single version|radio edit|album version|mono|stereo)(?:\s+\d{4})?\s*$"#
+    var changed = true
+    while changed {
+        changed = false
+        for p in [noise, dash] {
+            if let r = t.range(of: p, options: .regularExpression), r.lowerBound > t.startIndex {
+                t.removeSubrange(r)
+                changed = true
+            }
+        }
+    }
+    return t.isEmpty ? raw : t
 }

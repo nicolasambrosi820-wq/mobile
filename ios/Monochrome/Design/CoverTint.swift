@@ -22,3 +22,8 @@ struct CoverTint: View {
         .allowsHitTesting(false)
     }
 }
+
+extension Mono {
+    /// The single accent of the neutral look: the amber of the hearts.
+    static let amber = Color(red: 0.89, green: 0.69, blue: 0.38)
+}

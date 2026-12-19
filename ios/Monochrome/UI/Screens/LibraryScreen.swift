@@ -11,8 +11,8 @@ struct LibraryScreen: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Text("Library").mono(.headlineLarge).foregroundStyle(Mono.text).frame(maxWidth: .infinity, alignment: .leading)
-                IconButton(icon: "clock.arrow.circlepath", size: 20, frame: 44, glass: true) { router.open(.collection(.history)) }
-                IconButton(icon: "gearshape", size: 20, frame: 44, glass: true) { router.open(.settings) }
+                IconButton(icon: "clock.arrow.circlepath", size: 20, color: Mono.text.opacity(0.8), frame: 40) { router.open(.collection(.history)) }
+                IconButton(icon: "gearshape", size: 20, color: Mono.text.opacity(0.8), frame: 40) { router.open(.settings) }
             }
             .padding(.leading, 20)
             .padding(.trailing, 8)

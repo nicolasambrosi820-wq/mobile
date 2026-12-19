@@ -64,8 +64,8 @@ struct HomeScreen: View {
     private var header: some View {
         HStack(spacing: 0) {
             Text(greeting).mono(.headlineLarge).foregroundStyle(Mono.text).frame(maxWidth: .infinity, alignment: .leading)
-            IconButton(icon: "clock.arrow.circlepath", size: 20, frame: 44, glass: true) { router.open(.collection(.history)) }
-            IconButton(icon: "gearshape", size: 20, frame: 44, glass: true) { router.open(.settings) }
+            IconButton(icon: "clock.arrow.circlepath", size: 20, color: Mono.text.opacity(0.8), frame: 40) { router.open(.collection(.history)) }
+            IconButton(icon: "gearshape", size: 20, color: Mono.text.opacity(0.8), frame: 40) { router.open(.settings) }
         }
         .padding(.leading, 20)
         .padding(.trailing, 8)
@@ -87,7 +87,7 @@ struct HomeScreen: View {
             // One per row: the sleeve with its record peeking out, full title beside it.
             let cols = hSize == .regular ? 2 : 1
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: cols), spacing: 8) {
-                ForEach(shortcuts.prefix(hSize == .regular ? 6 : 4)) { s in VinylShortcut(item: s) }
+                ForEach(shortcuts.prefix(hSize == .regular ? 8 : 6)) { s in VinylShortcut(item: s) }
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
@@ -99,29 +99,7 @@ struct HomeScreen: View {
             Welcome()
         } else {
             let jump = jumpItems
-            var seenJump = Set<String>()
-            let records = jump.filter { !$0.circle }.filter { seenJump.insert(TitleParts($0.title).main.lowercased() + "|" + $0.subtitle.lowercased()).inserted }
             let people = jump.filter(\.circle)
-            if showJump && !records.isEmpty {
-                ShelfHeader(title: String(localized: "Jump back in"), icon: library.state.recents.isEmpty ? nil : "trash") { library.clearRecents() }
-                // Albums and playlists only, all square, with more room between them.
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 20) {
-                        ForEach(records) { j in
-                            Button(action: j.action) {
-                                MediaCard(artwork: j.artwork, title: j.title, subtitle: j.subtitle, width: 150)
-                            }
-                            .buttonStyle(PressStyle())
-                            // Album opens out of this cover and shrinks back into it.
-                            .modifier(OptionalZoomSource(route: j.route))
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                }
-                .scrollClipDisabled()
-                // Start from the first card whenever the list changes (it was left half scrolled).
-                .id(records.map(\.id).joined(separator: ","))
-            }
             if showJump && !people.isEmpty {
                 ShelfHeader(title: String(localized: "Your artists"))
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -194,7 +172,7 @@ struct HomeScreen: View {
             let key = TitleParts(t.albumTitle ?? t.title).main.lowercased() + "|" + t.artistLine.lowercased()
             return seenNames.insert(key).inserted
         }
-        for t in recent.prefix(s.liked.isEmpty ? 6 : 5) {
+        for t in recent.prefix(s.liked.isEmpty ? 8 : 7) {
             let parts = TitleParts(t.albumTitle ?? t.title)
             // The album's artist (Lionel Richie), not the song's (The Commodores on a compilation).
             let albumArtist = t.albumId.flatMap { id in
@@ -307,7 +285,7 @@ private struct VinylShortcut: View {
             }
             .padding(6)
             .padding(.trailing, 8)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(playing ? 0.1 : 0.06)))
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white.opacity(playing ? 0.1 : 0.06)))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(PressStyle())
@@ -324,16 +302,16 @@ private struct SleeveAndDisc: View {
     var body: some View {
         ZStack {
             if item.liked {
-                LinearGradient(colors: [Color(hex: 0xF7B38E), Color(hex: 0xF2898F)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    .overlay(Image(systemName: "heart.fill").font(.system(size: 20)).foregroundStyle(.white))
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                // One accent only: the amber of the hearts, on the same neutral surface as the rest.
+                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.08))
+                    .overlay(Image(systemName: "heart.fill").font(.system(size: 20)).foregroundStyle(Mono.amber))
             } else if playing {
                 // The album that's playing turns into its record, cover as the label, spinning.
                 RecordDisc(artwork: item.artwork, spinning: spinning)
                     .overlay(Circle().strokeBorder(.white.opacity(0.2), lineWidth: 1))
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
             } else {
-                Artwork(url: item.artwork, radius: 8, pixels: 200)
+                Artwork(url: item.artwork, radius: 10, pixels: 200)
                     .transition(.opacity)
             }
         }
@@ -603,9 +581,9 @@ private struct WrappedCard: View {
             HStack(spacing: 14) {
                 Image(systemName: "chart.bar.fill")
                     .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(LinearGradient(colors: [Color(hex: 0xF0728F), Color(hex: 0x8F6CF0)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .foregroundStyle(Mono.text)
+                    .frame(width: 48, height: 48)
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Your Wrapped").mono(.titleSmall).foregroundStyle(Mono.text)
                     Text(String(localized: "\(stats.minutes) minutes this month")).mono(.bodySmall).foregroundStyle(Mono.muted)
@@ -613,9 +591,9 @@ private struct WrappedCard: View {
                 Spacer()
                 Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(Mono.faint)
             }
-            .padding(10)
-            .background(LinearGradient(colors: [Color(hex: 0x8F6CF0).opacity(0.16), Color(hex: 0xF0728F).opacity(0.10)], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.1), lineWidth: 1))
+            .padding(6)
+            .padding(.trailing, 8)
+            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(PressStyle(scale: 0.98))
     }
