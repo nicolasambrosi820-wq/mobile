@@ -86,7 +86,7 @@ struct HomeScreen: View {
         if !shortcuts.isEmpty {
             // One per row: the sleeve with its record peeking out, full title beside it.
             let cols = hSize == .regular ? 2 : 1
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: cols), spacing: 10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: cols), spacing: 8) {
                 ForEach(shortcuts.prefix(hSize == .regular ? 6 : 4)) { s in VinylShortcut(item: s) }
             }
             .padding(.horizontal, 20)
@@ -99,7 +99,8 @@ struct HomeScreen: View {
             Welcome()
         } else {
             let jump = jumpItems
-            let records = jump.filter { !$0.circle }
+            var seenJump = Set<String>()
+            let records = jump.filter { !$0.circle }.filter { seenJump.insert(TitleParts($0.title).main.lowercased() + "|" + $0.subtitle.lowercased()).inserted }
             let people = jump.filter(\.circle)
             if showJump && !records.isEmpty {
                 ShelfHeader(title: String(localized: "Jump back in"), icon: library.state.recents.isEmpty ? nil : "trash") { library.clearRecents() }
@@ -111,6 +112,8 @@ struct HomeScreen: View {
                                 MediaCard(artwork: j.artwork, title: j.title, subtitle: j.subtitle, width: 150)
                             }
                             .buttonStyle(PressStyle())
+                            // Album opens out of this cover and shrinks back into it.
+                            .modifier(OptionalZoomSource(route: j.route))
                         }
                     }
                     .padding(.horizontal, 20)
@@ -133,6 +136,7 @@ struct HomeScreen: View {
                                 }
                             }
                             .buttonStyle(PressStyle())
+                            .modifier(OptionalZoomSource(route: j.route))
                         }
                     }
                     .padding(.horizontal, 20)
@@ -192,7 +196,11 @@ struct HomeScreen: View {
         }
         for t in recent.prefix(s.liked.isEmpty ? 6 : 5) {
             let parts = TitleParts(t.albumTitle ?? t.title)
-            let sub = [t.artistLine, parts.tag].compactMap { $0 }.joined(separator: " · ")
+            // The album's artist (Lionel Richie), not the song's (The Commodores on a compilation).
+            let albumArtist = t.albumId.flatMap { id in
+                AlbumPages.cached(id)?.album.artistLine ?? s.recents.first { $0.kind == .album && $0.id == id }?.subtitle
+            } ?? t.artistLine
+            let sub = [albumArtist, parts.tag].compactMap { $0 }.joined(separator: " · ")
             out.append(Shortcut(id: "a" + (t.albumId ?? t.id), title: parts.main, subtitle: sub, artwork: t.artwork, liked: false, albumId: t.albumId) {
                 if let id = t.albumId { router.open(.album(id)) }
             })
@@ -210,7 +218,14 @@ struct HomeScreen: View {
             case .mix: String(localized: "Mix")
             case .playlist: String(localized: "Playlist")
             }
+            let route: Route? = switch r.kind {
+            case .album: .album(r.id)
+            case .artist: .artist(r.id)
+            case .mix: .mix(r.id)
+            default: .playlist(r.id)
+            }
             return JumpItem(
+                route: route,
                 id: "\(r.kind.rawValue):\(r.id)", title: own?.name ?? (r.kind == .mix ? savedMixTitle(id: r.id, title: r.title) : r.title), subtitle: subtitle,
                 artwork: own.map { $0.cover ?? $0.images.first } ?? r.artwork, circle: r.kind == .artist
             ) {
@@ -224,7 +239,7 @@ struct HomeScreen: View {
         }
         let seen = Set(fromRecents.map(\.id))
         let extra = s.playlists.sorted { $0.updatedAt > $1.updatedAt }.filter { !seen.contains("playlist:\($0.id)") }.map { p in
-            JumpItem(id: "playlist:\(p.id)", title: p.name, subtitle: String(localized: "Playlist"), artwork: p.cover ?? p.images.first, circle: false) {
+            JumpItem(route: .playlist(p.id), id: "playlist:\(p.id)", title: p.name, subtitle: String(localized: "Playlist"), artwork: p.cover ?? p.images.first, circle: false) {
                 router.open(.playlist(p.id))
             }
         }
@@ -276,7 +291,7 @@ private struct VinylShortcut: View {
     var body: some View {
         let playing = item.albumId != nil && player.currentTrack?.albumId == item.albumId
         Button(action: { Haptics.tap(); item.action() }) {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 SleeveAndDisc(item: item, playing: playing, spinning: playing && player.isPlaying)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.title)
@@ -290,12 +305,13 @@ private struct VinylShortcut: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(8)
+            .padding(6)
             .padding(.trailing, 8)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(playing ? 0.1 : 0.06)))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(playing ? 0.1 : 0.06)))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(PressStyle())
+        .modifier(OptionalZoomSource(route: item.albumId.map { .album($0) }))
         .animation(.spring(duration: 0.5, bounce: 0.2), value: playing)
     }
 }
@@ -306,34 +322,29 @@ private struct SleeveAndDisc: View {
     let spinning: Bool
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            if playing {
+        ZStack {
+            if item.liked {
+                LinearGradient(colors: [Color(hex: 0xF7B38E), Color(hex: 0xF2898F)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .overlay(Image(systemName: "heart.fill").font(.system(size: 20)).foregroundStyle(.white))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            } else if playing {
+                // The album that's playing turns into its record, cover as the label, spinning.
                 RecordDisc(artwork: item.artwork, spinning: spinning)
-                    .frame(width: 52, height: 52)
-                    .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1))
-                    .offset(x: 26)
-                    .transition(.offset(x: -26).combined(with: .opacity))
+                    .overlay(Circle().strokeBorder(.white.opacity(0.2), lineWidth: 1))
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+            } else {
+                Artwork(url: item.artwork, radius: 8, pixels: 200)
+                    .transition(.opacity)
             }
-            Group {
-                if item.liked {
-                    LinearGradient(colors: [Color(hex: 0xF7B38E), Color(hex: 0xF2898F)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                        .overlay(Image(systemName: "heart.fill").font(.system(size: 22)).foregroundStyle(.white))
-                } else {
-                    Artwork(url: item.artwork, radius: 0, pixels: 200)
-                }
-            }
-            .frame(width: 56, height: 56)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .shadow(color: .black.opacity(playing ? 0.35 : 0), radius: 5, x: 3)
         }
-        // Same width on every row, so all titles start at the same place.
-        .frame(width: 84, height: 56, alignment: .leading)
+        .frame(width: 48, height: 48)
     }
 }
 
 
 
 private struct JumpItem: Identifiable {
+    let route: Route?
     let id: String
     let title: String
     let subtitle: String
@@ -607,5 +618,15 @@ private struct WrappedCard: View {
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.1), lineWidth: 1))
         }
         .buttonStyle(PressStyle(scale: 0.98))
+    }
+}
+
+
+/// Marks where a page opens from, so it grows out of the tapped cover and shrinks back into it.
+private struct OptionalZoomSource: ViewModifier {
+    let route: Route?
+
+    func body(content: Content) -> some View {
+        if let route { content.zoomSource(route) } else { content }
     }
 }

@@ -52,22 +52,22 @@ struct DetailActions: View {
 
     var body: some View {
         let here = tracks.contains { $0.id == player.currentTrack?.id }
-        HStack(spacing: 0) {
-            if let leading {
-                leading
-                    .padding(.horizontal, 6)
-                    .glassCapsule(fallback: .clear)
-            }
-            Spacer()
+        let playing = here && player.playWhenReady
+        // Like Apple Music: two wide buttons, the other actions as plain icons underneath.
+        VStack(spacing: 10) {
             if !tracks.isEmpty {
-                IconButton(icon: "shuffle", size: 20, color: Mono.text, frame: 50, glass: true) {
-                    Haptics.tick()
-                    player.play(tracks, shuffle: true, from: from)
+                HStack(spacing: 10) {
+                    PillButton(title: playing ? String(localized: "Pause") : String(localized: "Play"), icon: playing ? "pause.fill" : "play.fill", filled: true, wide: true) {
+                        if here { player.toggle() } else { player.play(tracks, from: from) }
+                    }
+                    PillButton(title: String(localized: "Shuffle"), icon: "shuffle", wide: true) {
+                        Haptics.tick()
+                        player.play(tracks, shuffle: true, from: from)
+                    }
                 }
-                .padding(.trailing, 8)
-                PlayCircle(playing: here && player.playWhenReady, color: tint ?? accent) {
-                    if here { player.toggle() } else { player.play(tracks, from: from) }
-                }
+            }
+            if let leading {
+                leading.frame(maxWidth: .infinity)
             }
         }
     }
@@ -269,8 +269,10 @@ private struct AlbumHeader: View {
         .frame(maxWidth: .infinity)
         .background {
             ZStack {
-                SoftCover(url: album.artwork).opacity(0.9)
-                LinearGradient(colors: [accent.opacity(0.55), Mono.black.opacity(0.7), Mono.black], startPoint: .top, endPoint: .bottom)
+                // Just the colour of the cover: heavily blurred and fading to black early, so no
+                // enlarged, grainy picture shows through.
+                SoftCover(url: album.artwork).blur(radius: 40).opacity(0.55)
+                LinearGradient(stops: [.init(color: accent.opacity(0.45), location: 0), .init(color: Mono.black.opacity(0.85), location: 0.45), .init(color: Mono.black, location: 0.7)], startPoint: .top, endPoint: .bottom)
             }.stretchy()
         }
     }
