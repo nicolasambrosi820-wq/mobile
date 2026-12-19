@@ -763,8 +763,12 @@ struct AppIconPicker: View {
                     Button {
                         guard current != icon.name else { return }
                         Haptics.tick()
-                        UIApplication.shared.setAlternateIconName(icon.name) { error in
-                            if error == nil { Task { @MainActor in current = icon.name } }
+                        let name = icon.name
+                        Task { @MainActor in
+                            do {
+                                try await UIApplication.shared.setAlternateIconName(name)
+                                current = name
+                            } catch {}
                         }
                     } label: {
                         VStack(spacing: 6) {
