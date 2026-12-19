@@ -43,7 +43,7 @@ targets:
     info:
       path: Monochrome/Info.plist
       properties:
-        CFBundleDisplayName: Monochrome
+        CFBundleDisplayName: Musica
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UIBackgroundModes: [audio]
@@ -89,7 +89,7 @@ targets:
     info:
       path: MonochromeWidget/Info.plist
       properties:
-        CFBundleDisplayName: Monochrome
+        CFBundleDisplayName: Musica
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
