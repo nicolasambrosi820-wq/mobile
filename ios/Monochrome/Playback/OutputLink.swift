@@ -58,11 +58,6 @@ struct OutputLink: Equatable {
         case .bluetoothLE?:
             return OutputLink(kind: .bluetoothLE, name: name, codec: "LC3", sampleRate: rate,
                               bits: String(localized: "~16-bit (lossy)"), kbps: 160, estimated: true, lossless: false)
-        case .airPlay? where LosslessAirPlay.shared.loaded:
-            // Experimental mode: our own engine, which iOS sends as realtime ALAC.
-            let fits = (probe?.bitDepth ?? 16) <= 16 && (probe?.sampleRate ?? 44_100) <= 44_100
-            return OutputLink(kind: .airplay, name: name, codec: "ALAC", sampleRate: 44_100,
-                              bits: "16-bit", kbps: 1411, estimated: true, lossless: fits)
         case .airPlay?:
             // Measured by people who reverse-engineered AirPlay 2: apps using Apple's player (like this
             // one and Apple Music) are sent as "buffered" AAC at about 256 kbps, at most 44.1 kHz.
@@ -200,8 +195,6 @@ struct OutputLinkCard: View {
             return String(localized: "The microphone is in use (call, Siri or dictation), so Bluetooth has switched to voice quality. It goes back to normal when the mic is released.")
         case .bluetoothLE:
             return String(localized: "Bluetooth LE Audio (LC3). Lossy; the figures are an estimate.")
-        case .airplay where LosslessAirPlay.shared.loaded:
-            return String(localized: "AirPlay lossless (experimental): the song plays through the app's own audio engine, which iOS sends as realtime ALAC, lossless up to 16-bit / 44.1 kHz. Check: when you pause, the TV should stop about 2 seconds later.")
         case .airplay:
             return String(localized: "With AirPlay 2, iOS most likely sends this app's music as AAC at about 256 kbps (the same as Apple Music), never above 44.1 kHz. iOS doesn't tell apps the exact codec. For lossless or Hi-Res, connect the amplifier with a USB DAC.")
         default:
