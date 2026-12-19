@@ -684,6 +684,7 @@ private struct ClearCloudSheet: View {
 
 /// Hi-Fi: Loudness, spectrum analyzer and the signal path.
 struct HiFiSettingsScreen: View {
+    @AppStorage(LosslessAirPlay.key) private var airplayLossless = false
     @AppStorage("hifi.outputBadge") private var outputBadge = true
     @Environment(PlayerEngine.self) private var player
     @State private var hifi = HiFiSettings.shared
@@ -727,6 +728,11 @@ struct HiFiSettingsScreen: View {
                 GroupTitle(title: "Wireless headphones")
                 SettingRow(title: String(localized: "Show what reaches the headphones"), subtitle: String(localized: "With AirPods or Bluetooth headphones, shows codec, KB/s, bits and kHz under the progress bar"), action: { outputBadge.toggle() }) {
                     Toggle("", isOn: $outputBadge).labelsHidden().toggleStyle(MonoToggleStyle())
+                }
+                GroupDivider()
+                GroupTitle(title: "AirPlay")
+                SettingRow(title: String(localized: "AirPlay lossless (experimental)"), subtitle: String(localized: "On AirPlay, plays songs through the app's own engine so iOS sends them as lossless ALAC instead of AAC. Downloads each song before it starts. Effects and speed are off in this mode."), action: { airplayLossless.toggle() }) {
+                    Toggle("", isOn: $airplayLossless).labelsHidden().toggleStyle(MonoToggleStyle())
                 }
                 GroupDivider()
                 GroupTitle(title: "Signal path")

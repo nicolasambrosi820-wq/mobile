@@ -192,8 +192,8 @@ struct SignalPathView: View {
             out.append(Stage(
                 icon: "airplayaudio",
                 title: link.name,
-                detail: "AirPlay · AAC ~\(link.kbps) kbps · 44.1 kHz",
-                alters: true,
+                detail: LosslessAirPlay.shared.loaded ? "AirPlay · ALAC realtime · 16-bit · 44.1 kHz" : "AirPlay · AAC ~\(link.kbps) kbps · 44.1 kHz",
+                alters: !link.lossless,
                 fix: String(localized: "AirPlay most likely compresses to AAC and never goes above 44.1 kHz. For lossless, connect the amplifier with a USB DAC.")
             ))
             return out

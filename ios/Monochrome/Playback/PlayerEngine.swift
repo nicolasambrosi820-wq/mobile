@@ -69,6 +69,7 @@ final class PlayerEngine {
     /// Assets opened ahead of time (keyed by stream URL) so a song starts without waiting.
     @ObservationIgnored private var warmAssets: [URL: AVURLAsset] = [:]
     @ObservationIgnored private var warmTask: Task<Void, Never>?
+    @ObservationIgnored private var losslessClock: Timer?
     @ObservationIgnored private var itemStreams: [UUID: StreamInfo] = [:]
     @ObservationIgnored private var retries: [String: Int] = [:]
     @ObservationIgnored private var reported: Set<String> = []
@@ -216,7 +217,11 @@ final class PlayerEngine {
         ended = false
         playWhenReady = true
         Audio.activate()
-        if player.currentItem == nil { startCurrent(at: positionMs(), play: true) } else { player.play() }
+        if LosslessAirPlay.shared.loaded {
+            LosslessAirPlay.shared.resume()
+            isPlaying = true
+            setAnchor(LosslessAirPlay.shared.positionMs ?? positionMs(), rate: 1)
+        } else if player.currentItem == nil { startCurrent(at: positionMs(), play: true) } else { player.play() }
         updateNowPlaying()
         connectEvent?(true)
     }
@@ -225,7 +230,11 @@ final class PlayerEngine {
         finishCrossfade()
         playWhenReady = false
         player.pause()
-        setAnchor(positionMs(), rate: 0)
+        if LosslessAirPlay.shared.loaded {
+            LosslessAirPlay.shared.pause()
+            isPlaying = false
+        }
+        setAnchor(LosslessAirPlay.shared.positionMs ?? positionMs(), rate: 0)
         updateNowPlaying()
         connectEvent?(false)
     }
@@ -274,6 +283,11 @@ final class PlayerEngine {
         finishCrossfade()
         setAnchor(target, rate: anchorRate)
         ended = false
+        if LosslessAirPlay.shared.loaded {
+            LosslessAirPlay.shared.seek(to: target)
+            updateNowPlaying()
+            return
+        }
         player.seek(to: CMTime(seconds: target / 1000, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             Task { @MainActor in self?.syncTime() }
         }
@@ -362,6 +376,7 @@ final class PlayerEngine {
         prepareTask?.cancel()
         preloadTask?.cancel()
         player.removeAllItems()
+        LosslessAirPlay.shared.stop()
         loaded.removeAll()
         itemObservations.removeAll()
         loaders.removeAll()
@@ -384,6 +399,10 @@ final class PlayerEngine {
             do {
                 let info = try await self.resolve(item.track)
                 guard !Task.isCancelled, self.current?.id == item.id else { return }
+                if LosslessAirPlay.shared.shouldUse {
+                    try await self.startLossless(info, item: item, at: ms)
+                    return
+                }
                 let avItem = self.makeItem(info, for: item)
                 self.player.insert(avItem, after: nil)
                 self.stream = info
@@ -405,9 +424,55 @@ final class PlayerEngine {
         }
     }
 
+    /// Experimental AirPlay lossless path: the song plays through our own engine (sent as ALAC).
+    private func startLossless(_ info: StreamInfo, item: QueueItem, at ms: Double) async throws {
+        let l = LosslessAirPlay.shared
+        l.onEnd = { [weak self] in self?.losslessEnded() }
+        try await l.load(info, at: ms, play: playWhenReady)
+        guard current?.id == item.id else { l.stop(); return }
+        stream = info
+        if l.durationMs > 0 { durationMs = Int64(l.durationMs) }
+        isPlaying = playWhenReady
+        buffering = false
+        setAnchor(ms, rate: playWhenReady ? 1 : 0)
+        updateNowPlaying()
+        losslessClock?.invalidate()
+        losslessClock = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, l.loaded, let p = l.positionMs else { return }
+                self.setAnchor(p, rate: l.playing ? 1 : 0)
+            }
+        }
+        guard !info.isLocal else { return }
+        let probe = await data.probe(info, trackId: item.track.id)
+        if current?.id == item.id { self.probe = probe }
+    }
+
+    private func losslessEnded() {
+        if consumeSleepAtEnd() { return }
+        if repeatMode == .one {
+            LosslessAirPlay.shared.seek(to: 0)
+            LosslessAirPlay.shared.resume()
+            setAnchor(0, rate: 1)
+            return
+        }
+        if let n = nextIndex, n != index {
+            index = n
+            startCurrent(at: 0, play: true)
+            topUp()
+        } else {
+            ended = true
+            playWhenReady = false
+            isPlaying = false
+            setAnchor(Double(durationMs), rate: 0)
+            updateNowPlaying()
+        }
+    }
+
     private func stop() {
         finishCrossfade()
         player.removeAllItems()
+        LosslessAirPlay.shared.stop()
         playWhenReady = false
         isPlaying = false
         buffering = false
@@ -638,13 +703,22 @@ final class PlayerEngine {
         }
         nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
             let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
-            MainActor.assumeIsolated { if reason == .oldDeviceUnavailable { self?.pause() } }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if reason == .oldDeviceUnavailable { self.pause() }
+                // AirPlay lossless: switch engine when the output starts or stops being AirPlay.
+                if LosslessAirPlay.shared.enabled, self.active, LosslessAirPlay.shared.loaded != LosslessAirPlay.routeIsAirPlay {
+                    self.startCurrent(at: self.positionMs(), play: self.playWhenReady)
+                }
+            }
         }
     }
 
     @ObservationIgnored private var resumeAfterInterruption = false
 
     private func statusChanged(_ status: AVPlayer.TimeControlStatus, rate: Double, seconds: Double) {
+        // In AirPlay lossless mode the empty AVPlayer has nothing to say about playback.
+        if LosslessAirPlay.shared.loaded { return }
         isPlaying = status == .playing
         buffering = playWhenReady && (status == .waitingToPlayAtSpecifiedRate || player.currentItem == nil) && error == nil
         if seconds.isFinite, player.currentItem != nil { setAnchor(seconds * 1000, rate: status == .playing ? rate : 0) }
