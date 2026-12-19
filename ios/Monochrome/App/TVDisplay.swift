@@ -4,17 +4,9 @@ import UIKit
 /// TV mode: when the iPad (or iPhone) is connected to a TV or amplifier over HDMI, iOS would only
 /// mirror the screen (4:3 with black bars on an iPad). Instead the app gives the TV its own
 /// full-screen 16:9 picture: big cover, synced lyrics, title and progress. The device stays the remote.
-final class AppDelegate: NSObject, UIApplicationDelegate {
-    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        if session.role == .windowExternalDisplayNonInteractive {
-            let config = UISceneConfiguration(name: "TV", sessionRole: session.role)
-            config.delegateClass = TVSceneDelegate.self
-            return config
-        }
-        return session.configuration
-    }
-}
-
+/// Declared in Info.plist for the external-display role, so iOS creates it on its own when a
+/// screen is connected (no app delegate needed; the main window stays SwiftUI's).
+@objc(MonochromeTVSceneDelegate)
 final class TVSceneDelegate: NSObject, UIWindowSceneDelegate {
     var window: UIWindow?
 
