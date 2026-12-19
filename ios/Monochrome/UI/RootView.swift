@@ -287,6 +287,16 @@ private struct BottomBarInset: ViewModifier {
     }
 }
 
+private struct SoftTopEdge: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            content
+        }
+    }
+}
+
 /// Fades the page out under the status bar and behind the glass tab bar / mini player,
 /// so scrolled text never shows through them (Apple Music does the same).
 private struct EdgeFades: ViewModifier {
@@ -295,14 +305,8 @@ private struct EdgeFades: ViewModifier {
     func body(content: Content) -> some View {
         if enabled {
             content
-                .overlay(alignment: .top) {
-                    GeometryReader { g in
-                        LinearGradient(stops: [.init(color: Mono.black, location: 0), .init(color: Mono.black.opacity(0.9), location: 0.65), .init(color: Mono.black.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
-                            .frame(height: g.safeAreaInsets.top + 16)
-                            .offset(y: -g.safeAreaInsets.top)
-                    }
-                    .allowsHitTesting(false)
-                }
+                // Top: iOS's own soft blur under the clock, tinted by the page, no black band.
+                .modifier(SoftTopEdge())
                 .overlay(alignment: .bottom) {
                     // Covers the whole strip under the bars, down to the screen edge, whatever
                     // size the mini player has (open or folded into the tab bar).

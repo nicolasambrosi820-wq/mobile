@@ -86,7 +86,7 @@ struct HomeScreen: View {
         if !shortcuts.isEmpty {
             // One per row: the sleeve with its record peeking out, full title beside it.
             let cols = hSize == .regular ? 2 : 1
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: cols), spacing: 6) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: cols), spacing: 10) {
                 ForEach(shortcuts.prefix(hSize == .regular ? 6 : 4)) { s in VinylShortcut(item: s) }
             }
             .padding(.horizontal, 20)
@@ -116,6 +116,8 @@ struct HomeScreen: View {
                     .padding(.horizontal, 20)
                 }
                 .scrollClipDisabled()
+                // Start from the first card whenever the list changes (it was left half scrolled).
+                .id(records.map(\.id).joined(separator: ","))
             }
             if showJump && !people.isEmpty {
                 ShelfHeader(title: String(localized: "Your artists"))
@@ -181,9 +183,17 @@ struct HomeScreen: View {
             out.append(Shortcut(id: "liked", title: String(localized: "Liked Songs"), subtitle: songCount(s.liked.count), artwork: nil, liked: true, albumId: nil) { router.open(.collection(.liked)) })
         }
         var seen = Set<String>()
-        let recent = s.history.map(\.value).filter { t in t.albumId.map { seen.insert($0).inserted } ?? false }
+        var seenNames = Set<String>()
+        // One entry per album: "Saturday Night Fever" and its Deluxe edition count as the same.
+        let recent = s.history.map(\.value).filter { t in
+            guard let id = t.albumId, seen.insert(id).inserted else { return false }
+            let key = TitleParts(t.albumTitle ?? t.title).main.lowercased() + "|" + t.artistLine.lowercased()
+            return seenNames.insert(key).inserted
+        }
         for t in recent.prefix(s.liked.isEmpty ? 6 : 5) {
-            out.append(Shortcut(id: "a" + (t.albumId ?? t.id), title: t.albumTitle ?? t.title, subtitle: t.artistLine, artwork: t.artwork, liked: false, albumId: t.albumId) {
+            let parts = TitleParts(t.albumTitle ?? t.title)
+            let sub = [t.artistLine, parts.tag].compactMap { $0 }.joined(separator: " · ")
+            out.append(Shortcut(id: "a" + (t.albumId ?? t.id), title: parts.main, subtitle: sub, artwork: t.artwork, liked: false, albumId: t.albumId) {
                 if let id = t.albumId { router.open(.album(id)) }
             })
         }
@@ -232,8 +242,33 @@ private struct Shortcut: Identifiable {
     let action: () -> Void
 }
 
-/// A shortcut as a record sleeve with the disc peeking out. Pressing pulls the disc a bit
-/// further out; the record of the album that's playing spins.
+/// Splits "Saturday Night Fever (The Original Movie Soundtrack) [Deluxe Edition]" into the
+/// name and a short tag ("Deluxe"), so titles fit on one line.
+struct TitleParts {
+    let main: String
+    let tag: String?
+
+    init(_ raw: String) {
+        var main = raw
+        var bits: [String] = []
+        while let r = main.range(of: #"\s*[\(\[][^\(\)\[\]]*[\)\]]\s*$"#, options: .regularExpression) {
+            bits.insert(String(main[r]).trimmingCharacters(in: CharacterSet(charactersIn: " ()[]")), at: 0)
+            main.removeSubrange(r)
+        }
+        self.main = main.isEmpty ? raw : main
+        let lower = bits.joined(separator: " ").lowercased()
+        tag = if lower.contains("deluxe") { "Deluxe" }
+            else if lower.contains("remaster") { "Remastered" }
+            else if lower.contains("live") { "Live" }
+            else if lower.contains("expanded") { "Expanded" }
+            else if lower.contains("anniversary") { "Anniversary" }
+            else if lower.contains("soundtrack") { "Soundtrack" }
+            else { nil }
+    }
+}
+
+/// A shortcut row on a light glass card. Only the album that is playing shows its record,
+/// sliding half out of the sleeve and spinning; it stops when you pause.
 private struct VinylShortcut: View {
     let item: Shortcut
     @Environment(PlayerEngine.self) private var player
@@ -241,72 +276,62 @@ private struct VinylShortcut: View {
     var body: some View {
         let playing = item.albumId != nil && player.currentTrack?.albumId == item.albumId
         Button(action: { Haptics.tap(); item.action() }) {
-            HStack(spacing: 16) {
-                SleeveAndDisc(item: item, spinning: playing && player.isPlaying)
+            HStack(spacing: 14) {
+                SleeveAndDisc(item: item, playing: playing, spinning: playing && player.isPlaying)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.title)
                         .mono(.titleSmall)
                         .foregroundStyle(Mono.text)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
+                        .lineLimit(1)
                     Text(item.subtitle)
                         .mono(.bodySmall)
-                        .foregroundStyle(playing ? Mono.text.opacity(0.85) : Mono.muted)
+                        .foregroundStyle(Mono.muted)
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if playing {
-                    Image(systemName: "waveform").font(.system(size: 14, weight: .semibold)).foregroundStyle(Mono.muted)
-                        .symbolEffect(.variableColor.iterative, isActive: player.isPlaying)
-                }
             }
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
+            .padding(8)
+            .padding(.trailing, 8)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(playing ? 0.1 : 0.06)))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .buttonStyle(SleeveStyle())
+        .buttonStyle(PressStyle())
+        .animation(.spring(duration: 0.5, bounce: 0.2), value: playing)
     }
 }
 
 private struct SleeveAndDisc: View {
     let item: Shortcut
+    let playing: Bool
     let spinning: Bool
-    @Environment(\.sleevePressed) private var pressed
 
     var body: some View {
         ZStack(alignment: .leading) {
-            if !item.liked {
+            if playing {
                 RecordDisc(artwork: item.artwork, spinning: spinning)
-                    .frame(width: 60, height: 60)
-                    .offset(x: pressed ? 34 : 22)
-                    .animation(.spring(duration: 0.35, bounce: 0.3), value: pressed)
+                    .frame(width: 52, height: 52)
+                    .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1))
+                    .offset(x: 26)
+                    .transition(.offset(x: -26).combined(with: .opacity))
             }
             Group {
                 if item.liked {
                     LinearGradient(colors: [Color(hex: 0xF7B38E), Color(hex: 0xF2898F)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                        .overlay(Image(systemName: "heart.fill").font(.system(size: 24)).foregroundStyle(.white))
+                        .overlay(Image(systemName: "heart.fill").font(.system(size: 22)).foregroundStyle(.white))
                 } else {
                     Artwork(url: item.artwork, radius: 0, pixels: 200)
                 }
             }
-            .frame(width: 64, height: 64)
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .shadow(color: .black.opacity(0.35), radius: 6, x: 3, y: 2)
+            .frame(width: 56, height: 56)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .shadow(color: .black.opacity(playing ? 0.35 : 0), radius: 5, x: 3)
         }
-        .frame(width: item.liked ? 64 : 92, height: 64, alignment: .leading)
+        // Same width on every row, so all titles start at the same place.
+        .frame(width: 84, height: 56, alignment: .leading)
     }
 }
 
-private struct SleeveStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .environment(\.sleevePressed, configuration.isPressed)
-            .opacity(configuration.isPressed ? 0.85 : 1)
-    }
-}
 
-extension EnvironmentValues {
-    @Entry var sleevePressed: Bool = false
-}
 
 private struct JumpItem: Identifiable {
     let id: String
