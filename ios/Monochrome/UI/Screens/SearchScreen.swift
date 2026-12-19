@@ -238,7 +238,7 @@ private struct SearchHome: View {
                     .scrollClipDisabled()
                 }
 
-                PodcastsEntry().padding(.horizontal, 16).padding(.top, 20)
+
 
                 Text("Browse").mono(.titleMedium).foregroundStyle(Mono.text)
                     .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 12)

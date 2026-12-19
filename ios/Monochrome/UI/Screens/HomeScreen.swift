@@ -84,17 +84,12 @@ struct HomeScreen: View {
     @ViewBuilder private var homeContent: some View {
         let shortcuts = shortcuts
         if !shortcuts.isEmpty {
-            let per = hSize == .regular ? 3 : 2
-            Grid(horizontalSpacing: 8, verticalSpacing: 8) {
-                ForEach(Array(stride(from: 0, to: shortcuts.count, by: per)), id: \.self) { i in
-                    GridRow {
-                        ForEach(i..<(i + per), id: \.self) { k in
-                            if k < shortcuts.count { ShortcutTile(item: shortcuts[k]) } else { Color.clear.frame(height: 56) }
-                        }
-                    }
-                }
+            // One per row: the sleeve with its record peeking out, full title beside it.
+            let cols = hSize == .regular ? 2 : 1
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: cols), spacing: 6) {
+                ForEach(shortcuts.prefix(hSize == .regular ? 6 : 4)) { s in VinylShortcut(item: s) }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 20)
             .padding(.vertical, 8)
         }
         if PlayLog.shared.events.count >= 20 {
@@ -104,28 +99,59 @@ struct HomeScreen: View {
             Welcome()
         } else {
             let jump = jumpItems
-            if showJump && !jump.isEmpty {
+            let records = jump.filter { !$0.circle }
+            let people = jump.filter(\.circle)
+            if showJump && !records.isEmpty {
                 ShelfHeader(title: String(localized: "Jump back in"), icon: library.state.recents.isEmpty ? nil : "trash") { library.clearRecents() }
-                HScroller {
-                    ForEach(jump) { j in
-                        Button(action: j.action) {
-                            MediaCard(artwork: j.artwork, title: j.title, subtitle: j.subtitle, circle: j.circle, width: 140)
+                // Albums and playlists only, all square, with more room between them.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 20) {
+                        ForEach(records) { j in
+                            Button(action: j.action) {
+                                MediaCard(artwork: j.artwork, title: j.title, subtitle: j.subtitle, width: 150)
+                            }
+                            .buttonStyle(PressStyle())
                         }
-                        .buttonStyle(PressStyle())
                     }
+                    .padding(.horizontal, 20)
                 }
+                .scrollClipDisabled()
             }
-            if showSongs, !(feed.songs.items.isEmpty && !feed.songs.pending) {
-                ShelfHeader(title: String(localized: "Recommended songs"), icon: "arrow.clockwise", enabled: !feed.songs.loading) { feed.refreshSongs() }
-                SongsShelf(shelf: feed.songs, empty: String(localized: "No song recommendations found."), failed: String(localized: "Failed to load song recommendations."), from: String(localized: "Recommended songs"))
+            if showJump && !people.isEmpty {
+                ShelfHeader(title: String(localized: "Your artists"))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 18) {
+                        ForEach(people) { j in
+                            Button(action: j.action) {
+                                VStack(spacing: 8) {
+                                    Artwork(url: j.artwork, radius: 46, pixels: 300)
+                                        .frame(width: 92, height: 92)
+                                        .clipShape(Circle())
+                                    Text(j.title).mono(.labelLarge).foregroundStyle(Mono.text).lineLimit(1).frame(width: 96)
+                                }
+                            }
+                            .buttonStyle(PressStyle())
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+                .scrollClipDisabled()
             }
-            if showAlbums, !(feed.albums.items.isEmpty && !feed.albums.pending) {
-                ShelfHeader(title: String(localized: "Recommended albums"), icon: "arrow.clockwise", enabled: !feed.albums.loading) { feed.refreshAlbums() }
-                AlbumsShelf(shelf: feed.albums, empty: String(localized: "Tell us more about what you like so we can recommend albums!"), failed: String(localized: "Failed to load album recommendations."))
-            }
-            if showArtists, !(feed.artists.items.isEmpty && !feed.artists.pending) {
-                ShelfHeader(title: String(localized: "Recommended artists"), icon: "arrow.clockwise", enabled: !feed.artists.loading) { feed.refreshArtists() }
-                ArtistsShelf(shelf: feed.artists, empty: String(localized: "Listen to more music to get artist recommendations."), failed: String(localized: "Failed to load artist recommendations."))
+            // One "For you" section instead of three separate recommendation shelves.
+            let songsOn = showSongs && !(feed.songs.items.isEmpty && !feed.songs.pending)
+            let albumsOn = showAlbums && !(feed.albums.items.isEmpty && !feed.albums.pending)
+            if songsOn || albumsOn {
+                ShelfHeader(title: String(localized: "For you"), icon: "arrow.clockwise", enabled: !feed.songs.loading && !feed.albums.loading) {
+                    feed.refreshSongs()
+                    feed.refreshAlbums()
+                }
+                if songsOn {
+                    SongsShelf(shelf: feed.songs, empty: String(localized: "No song recommendations found."), failed: String(localized: "Failed to load song recommendations."), from: String(localized: "For you"))
+                }
+                if albumsOn {
+                    AlbumsShelf(shelf: feed.albums, empty: String(localized: "Tell us more about what you like so we can recommend albums!"), failed: String(localized: "Failed to load album recommendations."))
+                        .padding(.top, 14)
+                }
             }
         }
     }
@@ -152,12 +178,12 @@ struct HomeScreen: View {
         let s = library.state
         var out: [Shortcut] = []
         if !s.liked.isEmpty {
-            out.append(Shortcut(id: "liked", title: String(localized: "Liked Songs"), artwork: nil, liked: true) { router.open(.collection(.liked)) })
+            out.append(Shortcut(id: "liked", title: String(localized: "Liked Songs"), subtitle: songCount(s.liked.count), artwork: nil, liked: true, albumId: nil) { router.open(.collection(.liked)) })
         }
         var seen = Set<String>()
         let recent = s.history.map(\.value).filter { t in t.albumId.map { seen.insert($0).inserted } ?? false }
         for t in recent.prefix(s.liked.isEmpty ? 6 : 5) {
-            out.append(Shortcut(id: "a" + (t.albumId ?? t.id), title: t.albumTitle ?? t.title, artwork: t.artwork, liked: false) {
+            out.append(Shortcut(id: "a" + (t.albumId ?? t.id), title: t.albumTitle ?? t.title, subtitle: t.artistLine, artwork: t.artwork, liked: false, albumId: t.albumId) {
                 if let id = t.albumId { router.open(.album(id)) }
             })
         }
@@ -199,9 +225,87 @@ struct HomeScreen: View {
 private struct Shortcut: Identifiable {
     let id: String
     let title: String
+    let subtitle: String
     let artwork: String?
     let liked: Bool
+    let albumId: String?
     let action: () -> Void
+}
+
+/// A shortcut as a record sleeve with the disc peeking out. Pressing pulls the disc a bit
+/// further out; the record of the album that's playing spins.
+private struct VinylShortcut: View {
+    let item: Shortcut
+    @Environment(PlayerEngine.self) private var player
+
+    var body: some View {
+        let playing = item.albumId != nil && player.currentTrack?.albumId == item.albumId
+        Button(action: { Haptics.tap(); item.action() }) {
+            HStack(spacing: 16) {
+                SleeveAndDisc(item: item, spinning: playing && player.isPlaying)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.title)
+                        .mono(.titleSmall)
+                        .foregroundStyle(Mono.text)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    Text(item.subtitle)
+                        .mono(.bodySmall)
+                        .foregroundStyle(playing ? Mono.text.opacity(0.85) : Mono.muted)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if playing {
+                    Image(systemName: "waveform").font(.system(size: 14, weight: .semibold)).foregroundStyle(Mono.muted)
+                        .symbolEffect(.variableColor.iterative, isActive: player.isPlaying)
+                }
+            }
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(SleeveStyle())
+    }
+}
+
+private struct SleeveAndDisc: View {
+    let item: Shortcut
+    let spinning: Bool
+    @Environment(\.sleevePressed) private var pressed
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            if !item.liked {
+                RecordDisc(artwork: item.artwork, spinning: spinning)
+                    .frame(width: 60, height: 60)
+                    .offset(x: pressed ? 34 : 22)
+                    .animation(.spring(duration: 0.35, bounce: 0.3), value: pressed)
+            }
+            Group {
+                if item.liked {
+                    LinearGradient(colors: [Color(hex: 0xF7B38E), Color(hex: 0xF2898F)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        .overlay(Image(systemName: "heart.fill").font(.system(size: 24)).foregroundStyle(.white))
+                } else {
+                    Artwork(url: item.artwork, radius: 0, pixels: 200)
+                }
+            }
+            .frame(width: 64, height: 64)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .shadow(color: .black.opacity(0.35), radius: 6, x: 3, y: 2)
+        }
+        .frame(width: item.liked ? 64 : 92, height: 64, alignment: .leading)
+    }
+}
+
+private struct SleeveStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .environment(\.sleevePressed, configuration.isPressed)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var sleevePressed: Bool = false
 }
 
 private struct JumpItem: Identifiable {

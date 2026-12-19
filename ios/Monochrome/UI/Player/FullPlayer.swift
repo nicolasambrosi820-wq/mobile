@@ -221,7 +221,8 @@ struct FullPlayer: View {
                 }
                 if axis == .horizontal {
                     swipe.drag(v.translation.width, hasPrev: player.previousTrack != nil, hasNext: player.nextTrack != nil)
-                } else if !system {
+                } else {
+                    // Pull down from anywhere on the cover: the player follows the finger.
                     dragY = max(0, v.translation.height)
                 }
             }
@@ -230,7 +231,12 @@ struct FullPlayer: View {
                 if axis == .horizontal {
                     swipe.end(velocity: v.velocity.width, player: player)
                 } else if system {
-                    return
+                    if dragY > 110 || v.velocity.height > 800 {
+                        // iOS then shrinks it back into the mini player from where the finger left it.
+                        router.playerExpanded = false
+                    } else {
+                        withAnimation(.spring(ratio: 0.82, stiffness: 420)) { dragY = 0 }
+                    }
                 } else if dragY > 140 || v.velocity.height > 900 {
                     dismiss(velocity: v.velocity.height)
                 } else {
@@ -368,6 +374,12 @@ private struct CompactHeader: View {
     var trailing: AnyView? = nil
     @Environment(Router.self) private var router
 
+    /// Tapping the cover or the title in the card brings the big cover back.
+    private func backToCover() {
+        Haptics.tap()
+        withAnimation(.spring(duration: 0.42, bounce: 0)) { router.panel = .art }
+    }
+
     var body: some View {
         HStack(spacing: 14) {
             Color.clear
@@ -380,9 +392,18 @@ private struct CompactHeader: View {
                     .matchedGeometryEffect(id: "artist", in: ns)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: backToCover)
             LikeButton(track: track)
                 .matchedGeometryEffect(id: "like", in: ns)
             if let trailing { trailing }
+        }
+        // The cover slot is under the floating cover, so catch taps over the whole left part too.
+        .overlay(alignment: .leading) {
+            Color.clear
+                .frame(width: 72, height: 72)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: backToCover)
         }
         // Glass card holding cover, title, heart and options, as in the mockup.
         .padding(.leading, 10)

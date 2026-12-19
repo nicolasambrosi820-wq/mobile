@@ -6,6 +6,7 @@ struct LikedTracksList: View {
     @Environment(DownloadStore.self) private var downloads
     @Environment(Router.self) private var router
     @AppStorage("library.likedCards") private var cards = false
+    @AppStorage("library.likedCrate") private var crate = false
     @State private var query = ""
     @State private var searching = false
     @FocusState private var searchFocus: Bool
@@ -19,6 +20,7 @@ struct LikedTracksList: View {
             PillButton(title: String(localized: "Shuffle"), icon: "shuffle") { player.play(tracks, shuffle: true, from: String(localized: "Liked Tracks")) }
             Spacer(minLength: 0)
             downloadButton
+            viewMenu
             Button {
                 withAnimation(.spring(ratio: 0.85, stiffness: 380)) {
                     searching.toggle()
@@ -54,8 +56,6 @@ struct LikedTracksList: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
                 .glassField()
-                IconButton(icon: cards ? "list.bullet" : "square.grid.2x2", size: 17, color: Mono.muted, frame: 38) { cards.toggle() }
-                    .accessibilityLabel(cards ? String(localized: "List view") : String(localized: "Card view"))
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 6)
@@ -64,6 +64,8 @@ struct LikedTracksList: View {
         }
         if shown.isEmpty {
             Text("No matching songs").mono(.bodyMedium).foregroundStyle(Mono.muted).frame(maxWidth: .infinity).padding(.vertical, 32)
+        } else if crate {
+            CrateView(tracks: shown)
         } else if cards {
             AdaptiveCardGrid(minWidth: 150) { width in
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, t in
@@ -79,6 +81,27 @@ struct LikedTracksList: View {
                 TrackRow(track: t) { player.play(shown, start: i, from: String(localized: "Liked Tracks")) }
             }
         }
+    }
+
+    /// List, grid or crate (flip through the records like in a shop).
+    private var viewMenu: some View {
+        Menu {
+            Picker(selection: Binding(get: { crate ? 2 : cards ? 1 : 0 }, set: { v in
+                withAnimation(.spring(duration: 0.4, bounce: 0)) { crate = v == 2; cards = v == 1 }
+            })) {
+                Label(String(localized: "List view"), systemImage: "list.bullet").tag(0)
+                Label(String(localized: "Card view"), systemImage: "square.grid.2x2").tag(1)
+                Label(String(localized: "Crate"), systemImage: "opticaldisc").tag(2)
+            } label: { EmptyView() }
+        } label: {
+            Image(systemName: crate ? "opticaldisc" : cards ? "square.grid.2x2" : "list.bullet")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Mono.text)
+                .frame(width: 40, height: 40)
+                .glassChip(selected: false)
+                .clipShape(Circle())
+        }
+        .accessibilityLabel(String(localized: "View"))
     }
 
     /// Download all, as one small icon next to the search instead of a row of its own.

@@ -272,6 +272,8 @@ private struct SyncedLyrics: View {
     @Environment(PlayerEngine.self) private var player
     @State private var entries: [Entry] = []
     @State private var active = -1
+    @State private var playToggled: Date = .distantPast
+    @State private var lastPlaying = false
     @State private var lastDrag: Date = .distantPast
     @State private var dragging = false
     @State private var settled = false
@@ -313,7 +315,14 @@ private struct SyncedLyrics: View {
             .background {
                 TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !player.isPlaying)) { _ in
                     Color.clear.onChange(of: activeIndex(player.positionMs()), initial: true) { _, a in
+                        // Pausing or resuming re-reads the clock, which can land a hair earlier and
+                        // briefly light the previous line (the lyrics jump left and back). Ignore that.
+                        if player.isPlaying != lastPlaying { lastPlaying = player.isPlaying; playToggled = .now }
+                        if a == active - 1, Date.now.timeIntervalSince(playToggled) < 0.8 { return }
                         withAnimation(.spring(ratio: 0.85, stiffness: 200)) { active = a }
+                    }
+                    .onChange(of: player.isPlaying) { _, p in
+                        if p != lastPlaying { lastPlaying = p; playToggled = .now }
                     }
                 }
             }
