@@ -106,6 +106,9 @@ jobs:
           codesign -f -s - --entitlements ios/Monochrome/Monochrome.entitlements "$app"
           codesign -d --entitlements - "$app" || true
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/dist/Monochrome-iPad-unsigned.ipa" Payload)
+          # Second IPA that also asks for CarPlay: only for certificates whose profile includes carplay-audio.
+          codesign -f -s - --entitlements ios/Monochrome/CarPlay.entitlements "$app"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/dist/Monochrome-CarPlay-unsigned.ipa" Payload)
 
       - name: Publish
         env:
@@ -114,7 +117,7 @@ jobs:
           tag="ipad-${{ github.run_number }}"
           gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Monochrome iPad (build ${{ github.run_number }})" --notes "Build iPad non firmata." || true
-          gh release upload "$tag" dist/Monochrome-iPad-unsigned.ipa -R "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$tag" dist/Monochrome-iPad-unsigned.ipa dist/Monochrome-CarPlay-unsigned.ipa -R "$GITHUB_REPOSITORY" --clobber
 
       # AltStore / SideStore / Feather source: add it once and every new build shows up as an update.
       - name: Update source
