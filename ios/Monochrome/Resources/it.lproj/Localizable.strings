@@ -2725,3 +2725,5 @@
 "Crate" = "Cassetta";
 "View" = "Vista";
 "Pause" = "Pausa";
+"With AirPlay 2, iOS most likely sends this app's music as AAC at about 256 kbps (the same as Apple Music), never above 44.1 kHz. iOS doesn't tell apps the exact codec. For lossless or Hi-Res, connect the amplifier with a USB DAC." = "Con AirPlay 2 iOS quasi certamente invia la musica di questa app in AAC a circa 256 kbps (come Apple Music), mai sopra i 44,1 kHz. iOS non dice alle app il codec esatto. Per il lossless o l'Hi-Res collega l'ampli con un DAC USB.";
+"AirPlay most likely compresses to AAC and never goes above 44.1 kHz. For lossless, connect the amplifier with a USB DAC." = "AirPlay quasi certamente comprime in AAC e non supera mai i 44,1 kHz. Per il lossless collega l'ampli con un DAC USB.";

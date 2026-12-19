@@ -59,10 +59,10 @@ struct OutputLink: Equatable {
             return OutputLink(kind: .bluetoothLE, name: name, codec: "LC3", sampleRate: rate,
                               bits: String(localized: "~16-bit (lossy)"), kbps: 160, estimated: true, lossless: false)
         case .airPlay?:
-            // AirPlay 2 streams lossless ALAC, but always at 16-bit / 44.1 kHz: Hi-Res files are reduced.
-            let fits = (probe?.bitDepth ?? 16) <= 16 && (probe?.sampleRate ?? 44_100) <= 44_100
-            return OutputLink(kind: .airplay, name: name, codec: "ALAC", sampleRate: 44_100,
-                              bits: "16-bit", kbps: 44_100 * 16 * 2 / 1000, estimated: false, lossless: (probe?.lossless ?? false) && fits)
+            // Measured by people who reverse-engineered AirPlay 2: apps using Apple's player (like this
+            // one and Apple Music) are sent as "buffered" AAC at about 256 kbps, at most 44.1 kHz.
+            return OutputLink(kind: .airplay, name: name, codec: "AAC", sampleRate: 44_100,
+                              bits: String(localized: "~16-bit (lossy)"), kbps: 256, estimated: true, lossless: false)
         case .HDMI?:
             let lossless = probe?.lossless ?? false
             return OutputLink(kind: .hdmi, name: name, codec: "PCM", sampleRate: rate,
@@ -196,9 +196,7 @@ struct OutputLinkCard: View {
         case .bluetoothLE:
             return String(localized: "Bluetooth LE Audio (LC3). Lossy; the figures are an estimate.")
         case .airplay:
-            return link.lossless
-                ? String(localized: "AirPlay sends lossless ALAC at 16-bit / 44.1 kHz: this song arrives complete.")
-                : String(localized: "AirPlay sends lossless ALAC but only at 16-bit / 44.1 kHz, so Hi-Res songs are reduced. For full Hi-Res, connect the amplifier with a USB DAC.")
+            return String(localized: "With AirPlay 2, iOS most likely sends this app's music as AAC at about 256 kbps (the same as Apple Music), never above 44.1 kHz. iOS doesn't tell apps the exact codec. For lossless or Hi-Res, connect the amplifier with a USB DAC.")
         default:
             return String(localized: "Wired output: the audio arrives digitally, with nothing lost on the way.")
         }

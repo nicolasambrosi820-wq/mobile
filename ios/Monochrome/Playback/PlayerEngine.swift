@@ -440,6 +440,7 @@ final class PlayerEngine {
         av.preferredForwardBufferDuration = 30
         av.audioTimePitchAlgorithm = audio.settings.pitchAlgorithm
         AudioEffects.shared.attach(av)
+        AirPlayMetadata.attach(to: av, track: item.track)
         loaded[item.id] = av
         itemStreams = itemStreams.filter { k, _ in k == current?.id }
         itemStreams[item.id] = info
