@@ -79,6 +79,8 @@ final class PlayerEngine {
     @ObservationIgnored private var artworkHoldUntil: Date?
     @ObservationIgnored var connectEvent: ((Bool) -> Void)?
     @ObservationIgnored var connectRoute: ((String) -> Bool)?
+    /// When another device is playing, a new song chosen here is sent there instead of starting locally.
+    @ObservationIgnored var connectPlay: (([Track], Int, Bool) -> Bool)?
     @ObservationIgnored var connectVolume: Double = 1 { didSet { applyVolume() } }
     let audio = PlaybackAudio()
 
@@ -141,6 +143,7 @@ final class PlayerEngine {
         let playable = tracks.filter(downloads.canPlay)
         guard !playable.isEmpty else { return }
         let startId = tracks.indices.contains(start) ? tracks[start].id : nil
+        if radio == nil, connectPlay?(playable, max(0, playable.firstIndex { $0.id == startId } ?? 0), shuffle) == true { return }
         let queued = upcoming.map(\.item).filter { $0.source == .queue }
         var list = playable.enumerated().map { QueueItem(track: $0.element, source: .context, from: from, seq: $0.offset) }
         var startIndex = max(0, list.firstIndex { $0.track.id == startId } ?? 0)

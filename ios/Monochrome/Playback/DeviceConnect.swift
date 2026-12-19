@@ -40,6 +40,7 @@ final class DeviceConnect {
         connect?.setListener(listener: ConnectBridge(self))
         player.connectEvent = { [weak self] in self?.local(claim: $0) }
         player.connectRoute = { [weak self] in self?.route($0) ?? false }
+        player.connectPlay = { [weak self] in self?.routePlay($0, $1, $2) ?? false }
         if enabled { start() }
     }
 
@@ -123,6 +124,33 @@ final class DeviceConnect {
     private func route(_ action: String) -> Bool {
         guard enabled, !applying, status.remote != nil, let c = connect else { return false }
         c.command(action: action, value: nil)
+        return true
+    }
+
+    /// Hands a newly picked queue to the device that is playing (e.g. the iPad on the TV),
+    /// so choosing a song on the phone doesn't pull the audio back to the phone.
+    private func routePlay(_ tracks: [Track], _ start: Int, _ shuffle: Bool) -> Bool {
+        guard enabled, !applying, let r = status.remote, let target = status.active, target != deviceId, let c = connect, !tracks.isEmpty else { return false }
+        var list = tracks
+        var i = min(max(0, start), list.count - 1)
+        if shuffle {
+            let first = list.remove(at: Int.random(in: list.indices))
+            list = [first] + list.shuffled()
+            i = 0
+        }
+        let p = ConnectPlayback(
+            track: MonochromeCore.Track(list[i]),
+            queue: list.map(MonochromeCore.Track.init),
+            index: UInt32(i),
+            position: 0,
+            duration: Double(list[i].durationMs) / 1000,
+            playing: true,
+            volume: r.volume,
+            shuffle: shuffle,
+            repeat: r.repeat
+        )
+        c.report(playback: p, claim: true)
+        c.transfer(to: target, current: nil)
         return true
     }
 
