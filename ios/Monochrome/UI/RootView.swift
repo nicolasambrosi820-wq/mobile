@@ -6,6 +6,10 @@ struct RootView: View {
     @Environment(PlayerEngine.self) private var player
     @Environment(DeviceConnect.self) private var devices
     private var shown: Bool { player.active || devices.remote != nil }
+    private var carShelfKey: String {
+        let s = model.library.state
+        return "\(s.liked.count)|\(s.albums.count)|" + s.playlists.map { "\($0.id)\($0.tracks.count)\($0.name)" }.joined()
+    }
     private var coverPlayer: Bool {
         if #available(iOS 26.1, *) { return true }
         return false
@@ -24,6 +28,7 @@ struct RootView: View {
         .exportHost()
         .onChange(of: shown) { _, active in if !active { router.playerExpanded = false } }
         .task(id: (devices.remoteTrack ?? player.currentTrack)?.artwork) { await model.updateAccent(for: (devices.remoteTrack ?? player.currentTrack)?.artwork) }
+        .task(id: carShelfKey) { await CarShelfBridge.refresh(model.library) }
 
     }
 

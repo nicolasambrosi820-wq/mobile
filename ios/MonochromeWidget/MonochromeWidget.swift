@@ -196,10 +196,161 @@ struct LikedWidget: Widget {
     }
 }
 
+// MARK: - Car widgets (CarPlay shows small widgets from any app on iOS 26, and they're tappable)
+
+struct CarEntry: TimelineEntry {
+    let date: Date
+    let items: [CarItem]
+}
+
+private func carArt(_ item: CarItem) -> UIImage? {
+    guard item.hasArt, let url = CarShelf.artURL(item), let data = try? Data(contentsOf: url) else { return nil }
+    return UIImage(data: data)
+}
+
+private struct CarTile: View {
+    let item: CarItem
+    var radius: CGFloat = 12
+
+    var body: some View {
+        Button(intent: PlayCollectionIntent(id: item.id, kind: item.kind)) {
+            ZStack {
+                if let img = carArt(item) {
+                    Image(uiImage: img).resizable().scaledToFill()
+                } else {
+                    LinearGradient(colors: [Color(white: 0.3), Color(white: 0.1)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Image(systemName: item.kind == "liked" ? "heart.fill" : "music.note.list")
+                        .font(.system(size: 22, weight: .bold)).foregroundStyle(.white)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct ShelfProvider: TimelineProvider {
+    func placeholder(in context: Context) -> CarEntry { CarEntry(date: .now, items: []) }
+    func getSnapshot(in context: Context, completion: @escaping (CarEntry) -> Void) { completion(CarEntry(date: .now, items: CarShelf.load())) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<CarEntry>) -> Void) {
+        completion(Timeline(entries: [CarEntry(date: .now, items: CarShelf.load())], policy: .never))
+    }
+}
+
+struct ShelfWidgetView: View {
+    let entry: CarEntry
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        let count = family == .systemMedium ? 8 : 4
+        let items = Array(entry.items.prefix(count))
+        Group {
+            if items.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "music.note.list").font(.system(size: 24, weight: .bold))
+                    Text("Open Monochrome once").font(.system(size: 12, weight: .semibold)).multilineTextAlignment(.center)
+                }
+                .foregroundStyle(.white.opacity(0.7))
+            } else {
+                Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                    ForEach(0..<2, id: \.self) { row in
+                        GridRow {
+                            ForEach(0..<(count / 2), id: \.self) { col in
+                                let i = row * (count / 2) + col
+                                if i < items.count { CarTile(item: items[i]) } else { Color.clear }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .containerBackground(for: .widget) { Color.black }
+    }
+}
+
+struct ShelfWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "CarShelf", provider: ShelfProvider()) { entry in
+            ShelfWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Your music")
+        .description("Your playlists and albums: tap one to play it. Also works on CarPlay.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+        .contentMarginsDisabled()
+    }
+}
+
+struct PickedEntry: TimelineEntry {
+    let date: Date
+    let item: CarItem?
+}
+
+struct PickedProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> PickedEntry { PickedEntry(date: .now, item: nil) }
+    func snapshot(for configuration: SelectCarItemIntent, in context: Context) async -> PickedEntry {
+        PickedEntry(date: .now, item: resolve(configuration))
+    }
+    func timeline(for configuration: SelectCarItemIntent, in context: Context) async -> Timeline<PickedEntry> {
+        Timeline(entries: [PickedEntry(date: .now, item: resolve(configuration))], policy: .never)
+    }
+    private func resolve(_ c: SelectCarItemIntent) -> CarItem? {
+        let all = CarShelf.load()
+        if let picked = c.item?.item { return all.first { $0.id == picked.id && $0.kind == picked.kind } ?? picked }
+        return all.first
+    }
+}
+
+struct PickedWidgetView: View {
+    let entry: PickedEntry
+
+    var body: some View {
+        Group {
+            if let item = entry.item {
+                Button(intent: PlayCollectionIntent(id: item.id, kind: item.kind)) {
+                    ZStack(alignment: .bottomLeading) {
+                        if let img = carArt(item) {
+                            Image(uiImage: img).resizable().scaledToFill()
+                        } else {
+                            LinearGradient(colors: [Color(white: 0.3), .black], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        }
+                        LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.name).font(.system(size: 14, weight: .bold)).lineLimit(1)
+                            Text(item.subtitle).font(.system(size: 11, weight: .medium)).opacity(0.7).lineLimit(1)
+                        }
+                        .foregroundStyle(.white)
+                        .padding(10)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text("Open Monochrome once").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+            }
+        }
+        .containerBackground(for: .widget) { Color.black }
+    }
+}
+
+struct PickedWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "CarPicked", intent: SelectCarItemIntent.self, provider: PickedProvider()) { entry in
+            PickedWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Playlist or album")
+        .description("One tap starts the playlist or album you choose. Also works on CarPlay.")
+        .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
+    }
+}
+
 @main
 struct MonochromeWidgets: WidgetBundle {
     var body: some Widget {
         NowPlayingWidget()
         LikedWidget()
+        ShelfWidget()
+        PickedWidget()
     }
 }
