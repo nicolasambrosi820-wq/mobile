@@ -271,8 +271,8 @@ private struct AlbumHeader: View {
             ZStack {
                 // Just the colour of the cover: heavily blurred and fading to black early, so no
                 // enlarged, grainy picture shows through.
-                SoftCover(url: album.artwork).blur(radius: 40).opacity(0.55)
-                LinearGradient(stops: [.init(color: accent.opacity(0.45), location: 0), .init(color: Mono.black.opacity(0.85), location: 0.45), .init(color: Mono.black, location: 0.7)], startPoint: .top, endPoint: .bottom)
+                SoftCover(url: album.artwork).blur(radius: 70).saturation(0.7).opacity(0.4)
+                LinearGradient(stops: [.init(color: accent.opacity(0.22), location: 0), .init(color: Mono.black.opacity(0.88), location: 0.45), .init(color: Mono.black, location: 0.7)], startPoint: .top, endPoint: .bottom)
             }.stretchy()
         }
     }
