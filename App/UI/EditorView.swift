@@ -180,7 +180,7 @@ struct EditorView: View {
                         let on = k == draft.doc.kind
                         Button { kindTouched = true; setKind(k) } label: {
                             Label(k.title, systemImage: k.symbol).font(.subheadline.weight(.semibold))
-                                .foregroundStyle(on ? .white : .secondary)
+                                .foregroundStyle(on ? Color.white : Color.secondary)
                                 .padding(.horizontal, 14).frame(height: 44)
                                 .background { if on { Capsule().fill(Tint.all[k.tint].top).matchedGeometryEffect(id: "chip", in: chips) } }
                                 .contentShape(.capsule)

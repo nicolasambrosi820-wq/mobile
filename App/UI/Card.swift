@@ -95,7 +95,7 @@ private struct Hologram: View {
 }
 
 enum CardMetrics {
-    static let ratio = 85.6 / 53.98
+    static let ratio: CGFloat = 85.6 / 53.98
     static let radius: CGFloat = 20
 }
 
