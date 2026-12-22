@@ -143,26 +143,43 @@ extension Symbology {
 enum Photocopy {
     static let page = CGRect(x: 0, y: 0, width: 595, height: 842)
 
-    static func layout(_ images: [UIImage]) -> [[(UIImage, CGRect)]] {
+    typealias Placed = (UIImage, CGRect)
+
+    static func layout(_ images: [UIImage]) -> [[Placed]] {
+        var sheets: [[Placed]] = []
         let cards = images.allSatisfy { $0.size.width > $0.size.height }
         guard cards else {
-            return images.map { img in
-                let box = page.insetBy(dx: 36, dy: 36), k = min(box.width / img.size.width, box.height / img.size.height)
-                let s = CGSize(width: img.size.width * k, height: img.size.height * k)
-                return [(img, CGRect(x: page.midX - s.width / 2, y: page.midY - s.height / 2, width: s.width, height: s.height))]
+            for img in images {
+                let box = page.insetBy(dx: 36, dy: 36)
+                let k: CGFloat = min(box.width / img.size.width, box.height / img.size.height)
+                let w: CGFloat = img.size.width * k, h: CGFloat = img.size.height * k
+                sheets.append([(img, CGRect(x: page.midX - w / 2, y: page.midY - h / 2, width: w, height: h))])
             }
+            return sheets
         }
-        return stride(from: 0, to: images.count, by: 2).map { i in
+        let gap: CGFloat = 48
+        var i = 0
+        while i < images.count {
             let pair = Array(images[i..<min(i + 2, images.count)])
-            let w: CGFloat = 364, gap: CGFloat = 48  // una volta e mezza la tessera vera
-            let hs = pair.map { min(330, w * $0.size.height / $0.size.width) }
-            var y = (page.height - hs.reduce(0, +) - gap * CGFloat(pair.count - 1)) / 2
-            return zip(pair, hs).map { img, h in
-                let ww = h * img.size.width / img.size.height
-                defer { y += h + gap }
-                return (img, CGRect(x: page.midX - ww / 2, y: y, width: ww, height: h))
+            var sizes: [CGSize] = []
+            var total: CGFloat = CGFloat(pair.count - 1) * gap
+            for img in pair {
+                let shape: CGFloat = img.size.height / img.size.width
+                let h: CGFloat = min(330, 364 * shape)  // una volta e mezza la tessera vera
+                sizes.append(CGSize(width: h / shape, height: h))
+                total += h
             }
+            var y: CGFloat = (page.height - total) / 2
+            var sheet: [Placed] = []
+            for (n, img) in pair.enumerated() {
+                let s = sizes[n]
+                sheet.append((img, CGRect(x: page.midX - s.width / 2, y: y, width: s.width, height: s.height)))
+                y += s.height + gap
+            }
+            sheets.append(sheet)
+            i += 2
         }
+        return sheets
     }
 
     static func draw(_ items: [(UIImage, CGRect)], note: String) {
