@@ -418,6 +418,9 @@ struct HomeView: View {
             case "barcode": tap(docs[1]); try? await Task.sleep(for: .seconds(1)); cover = .present(docs[1], 2)
             case "edit": edit(Doc(id: docs[1].id, kind: .health, holder: "Mario Rossi", number: docs[1].number, taxCode: docs[1].taxCode, expiry: docs[1].expiry, pages: docs[1].pages))
             case "share": sheet = .share(docs[0])
+            case "import":
+                let i = Demo.tableShot()
+                sheet = .edit(Draft(doc: Doc(), pages: [DraftPage(original: i, image: i, needsCrop: true)], isNew: true))
             case "settings": sheet = .settings
             case "tour":
                 tap(docs[2]); try? await Task.sleep(for: .seconds(1.6)); turn(docs[2], 1)
@@ -476,8 +479,10 @@ struct DetailPanel: View {
                     .glassEffect(.regular, in: .rect(cornerRadius: 28))
                 }
             }
+            .padding(.horizontal, 24)
             .padding(.bottom, 100)
         }
+        .padding(.horizontal, -24)
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
         .sensoryFeedback(.success, trigger: copied) { $1 != nil }

@@ -119,8 +119,8 @@ struct CardFace: View {
                         Image(systemName: doc.kind.symbol).font(.system(size: 19, weight: .medium)).frame(width: 28)
                         Text(doc.name).font(.system(size: 18, weight: .semibold)).lineLimit(1)
                         Spacer(minLength: 8)
-                        if let e = doc.expiryText {
-                            Text(e).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(hex: 0xFFE08A))
+                        if let e = doc.expiryShort {
+                            Text(e).fixedSize().font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(hex: 0xFFE08A))
                         }
                     }
                     Spacer()

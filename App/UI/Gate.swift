@@ -78,6 +78,7 @@ import SwiftUI
         locked = false
         Store.shared.load()
         Store.shared.warm()
+        Demo.selfTest()
         covered = false
         UIView.animate(withDuration: 0.38, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) { self.window?.alpha = 0 } completion: { _ in
             if !self.covered { self.window?.isHidden = true }

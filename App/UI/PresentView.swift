@@ -9,6 +9,11 @@ struct PresentView: View {
     @State private var before: CGFloat?
     @State private var chrome = true
 
+    private var ink: Color {
+        if index < doc.sides.count, case .code = doc.sides[index] { return .black }
+        return .white
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -30,7 +35,7 @@ struct PresentView: View {
         .overlay(alignment: .topTrailing) {
             if chrome {
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).frame(width: 48, height: 48).contentShape(.circle)
+                    Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(ink).frame(width: 48, height: 48).contentShape(.circle)
                 }
                 .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(), in: .circle)
@@ -45,7 +50,7 @@ struct PresentView: View {
                     ForEach(doc.sides.indices, id: \.self) { i in
                         Button { withAnimation(.smooth) { index = i } } label: {
                             Text(doc.sideName(i)).font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white.opacity(i == index ? 1 : 0.55))
+                                .foregroundStyle(ink.opacity(i == index ? 1 : 0.55))
                                 .padding(.horizontal, 14).frame(height: 44).contentShape(.rect)
                         }.buttonStyle(.plain)
                     }
@@ -56,7 +61,7 @@ struct PresentView: View {
                 .transition(.opacity)
             }
         }
-        .environment(\.colorScheme, .dark)
+        .environment(\.colorScheme, ink == .black ? .light : .dark)
         .statusBarHidden()
         .onAppear(perform: bright)
         .onDisappear(perform: restore)

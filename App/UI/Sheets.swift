@@ -112,7 +112,7 @@ struct SettingsView: View {
                     Button("Salva un backup") { password = ""; asking = .export }.disabled(store.docs.isEmpty || busy)
                     Button("Ripristina un backup") { importing = true }.disabled(busy)
                 } footer: {
-                    Text("I documenti stanno solo su questo dispositivo. Se cancelli l'app si cancellano anche loro: tieni un backup. È protetto da una password che nessuno può recuperare.")
+                    Text("I documenti stanno solo su questo dispositivo. Se cancelli l'app si cancellano anche loro: tieni un backup. È protetto da una password che nessuno può recuperare.").foregroundStyle(.secondary)
                 }
             }
             .foregroundStyle(.primary)

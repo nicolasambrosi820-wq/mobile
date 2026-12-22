@@ -103,4 +103,11 @@ struct Doc: Identifiable, Codable, Equatable {
         default: return nil
         }
     }
+
+    /// Versione corta per la carta chiusa, così il nome resta intero.
+    var expiryShort: String? {
+        guard let e = expiry, let t = expiryText else { return nil }
+        guard let d = daysLeft, d > 1 else { return t }
+        return "Scade " + e.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "it")))
+    }
 }
