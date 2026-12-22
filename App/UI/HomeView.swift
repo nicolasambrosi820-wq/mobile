@@ -161,7 +161,7 @@ struct HomeView: View {
                         : held ? base + CGFloat(liftFrom) * step + liftY
                         : mine ? scroll.y + (drag > 0 ? drag * 0.7 : drag / 6) : rest
                     card(doc, mine: mine, step: step, screen: screen, insets: insets)
-                        .frame(width: mine ? screen.width : w, height: mine ? screen.height : h)
+                        .frame(width: mine ? screen.width : w, height: mine ? screen.height : doc.hero == .skin ? w / CardMetrics.ratio : h)
                         .scaleEffect(inPocket ? 0.2 : held ? 1.03 : mine ? 1 - min(0.12, max(0, drag) / 1600) : 1)
                         .offset(y: spot)
                         .animation(held ? nil : .spring(response: 0.36, dampingFraction: 0.8), value: i)
@@ -196,7 +196,7 @@ struct HomeView: View {
             .gesture(pull, isEnabled: mine)
             .gesture(HoldDrag(enabled: selected == nil && !searching && store.docs.count > 1,
                               began: { lift(doc) }, moved: { move($0, step: step) }, ended: { drop() }))
-            .accessibilityAction { tap(doc) }
+            .accessibilityAction(named: doc.name) { tap(doc) }
     }
 
     // MARK: ordine a mano
@@ -443,6 +443,7 @@ struct HomeView: View {
                 let i = Demo.tableShot()
                 sheet = .edit(Draft(doc: Doc(), pages: [DraftPage(original: i, image: i, needsCrop: true)], isNew: true))
             case "settings": sheet = .settings
+            case "loyal": tap(docs[4])
             case "bus": tap(docs[5])
             case "tour":
                 tap(docs[2]); try? await Task.sleep(for: .seconds(1.6)); withAnimation(.spring) { side = 1 }

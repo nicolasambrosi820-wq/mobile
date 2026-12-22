@@ -33,6 +33,8 @@ struct EditorView: View {
     @State private var cropping: DraftPage?
     @State private var scanning = false
     @State private var addPhotos = false
+    /// Foto da sostituire con quella scelta in galleria.
+    @State private var replacing: UUID?
     @State private var photos: [PhotosPickerItem] = []
     @State private var confirmDelete = false
     @State private var error: String?
@@ -57,6 +59,12 @@ struct EditorView: View {
                     panel { mainRows }
                     if draft.doc.kind == .payment { hint("Non scrivere mai PIN e CVV, nemmeno nelle note.") }
                     if draft.doc.kind.isTicket { hint("Per il controllore porta sempre l'originale: la foto è una copia per te.") }
+                    if draft.doc.kind.wearsPhoto, !draft.pages.isEmpty {
+                        panel {
+                            Toggle("Usa la foto come carta", isOn: Binding(get: { draft.doc.drawn != true }, set: { (on: Bool) in withAnimation(.smooth) { draft.doc.drawn = on ? nil : true } }))
+                                .foregroundStyle(.secondary).frame(minHeight: 50)
+                        }
+                    }
                     panel { colorRow }
                     panel { moreRows }
                     if !draft.isNew { deleteButton }
@@ -152,6 +160,7 @@ struct EditorView: View {
     private func slot(_ i: Int, _ p: DraftPage) -> some View {
         Menu {
             Button("Raddrizza e pulisci", systemImage: "wand.and.sparkles") { improve(p.id) }
+            Button("Scegli un'altra immagine", systemImage: "photo") { replacing = p.id; addPhotos = true }
             Button("Ritaglia a mano", systemImage: "crop") { cropping = p }
             Button("Ruota", systemImage: "rotate.right") {
                 change(p.id) { $0.original = Imaging.rotated($0.original); $0.plain = $0.plain.map(Imaging.rotated); $0.image = Imaging.rotated($0.image) }
@@ -175,7 +184,7 @@ struct EditorView: View {
     private func addMenu<L: View>(@ViewBuilder _ label: () -> L) -> some View {
         Menu {
             if DocumentScanner.available { Button("Scansiona", systemImage: "camera") { scanning = true } }
-            Button("Dalla galleria", systemImage: "photo") { addPhotos = true }
+            Button("Dalla galleria", systemImage: "photo") { replacing = nil; addPhotos = true }
         } label: { label() }
         .buttonStyle(.plain)
         .accessibilityLabel("Aggiungi una foto")
@@ -325,7 +334,11 @@ struct EditorView: View {
                     new.append(DraftPage(original: i, image: i, needsCrop: true))
                 }
             }
-            add(new)
+            if let old = replacing, let i = draft.pages.firstIndex(where: { $0.id == old }), let one = new.first {
+                replacing = nil
+                withAnimation(.smooth) { draft.pages[i] = one }
+                await analyze([one.id])
+            } else { add(new) }
         }
     }
 
@@ -360,8 +373,8 @@ struct EditorView: View {
             guard let img = draft.pages.first(where: { $0.id == id })?.image else { continue }
             let r = await Imaging.read(img)
             if draft.pages.first?.id == id {
-                let d = await Imaging.derive(img)
-                withAnimation(.smooth) { draft.doc.photoTint = d.tint }
+                let t = await Imaging.tone(img)
+                withAnimation(.smooth) { draft.doc.photoTint = t }
             }
             let left = 0.9 - Date.now.timeIntervalSince(began)
             if left > 0, !calm { try? await Task.sleep(for: .seconds(left)) }
@@ -373,11 +386,17 @@ struct EditorView: View {
     }
 
     private func fill(_ p: Parsed, codes: [Code]) async {
-        if !kindTouched, draft.isNew, let k = p.kind, k != draft.doc.kind {
+        // Un codice a barre senza altri indizi: è una tessera di un negozio.
+        let guess: Kind? = p.kind ?? (codes.isEmpty || draft.doc.kind != .other ? nil : .loyalty)
+        if !kindTouched, draft.isNew, let k = guess, k != draft.doc.kind {
             setKind(k)
             try? await Task.sleep(for: .milliseconds(120))  // le righe nuove prendono posto
         }
         if draft.doc.title.isEmpty, !p.title.isEmpty { draft.doc.title = p.title }
+        if draft.doc.title.isEmpty, draft.doc.kind == .loyalty || draft.doc.kind == .membership, let front = draft.pages.first?.id {
+            draft.doc.title = TextParser.cardName(found.filter { $0.page == front }.map { (text: $0.line.text, height: Double($0.line.box.height)) })
+            if !draft.doc.title.isEmpty { withAnimation(.smooth) { more = true } }
+        }
         if draft.doc.code == nil, let c = codes.first, !c.value.isEmpty, c.value != draft.doc.taxCode, c.value != p.taxCode,
            ![.identity, .license, .passport].contains(draft.doc.kind) { draft.doc.code = c }
 

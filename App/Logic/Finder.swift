@@ -152,6 +152,29 @@ enum Finder {
         return out
     }
 
+    // MARK: tessera come nuova
+
+    /// Pulisce il fronte di una tessera. "hide" sono i riquadri da coprire (0...1, dall'alto a sinistra).
+    static func polish(_ cg: CGImage, hide: [CGRect] = []) -> CGImage? {
+        let long = max(cg.width, cg.height), short = min(cg.width, cg.height)
+        guard short > 100, cg.width > cg.height, abs(CGFloat(long) / CGFloat(short) / cardRatio - 1) < 0.16 else { return nil }
+        let w = 1600, h = 1009
+        guard let ctx = bitmap(w, h) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let raw = ctx.data else { return nil }
+        let px = raw.bindMemory(to: UInt8.self, capacity: w * h * 4)
+        for r in hide {
+            let pad: CGFloat = r.height * 0.28
+            cover_box(px, Int32(w), Int32(h), Int32((r.minX - pad * 0.5) * CGFloat(w)), Int32((r.minY - pad) * CGFloat(h)),
+                      Int32((r.width + pad) * CGFloat(w)), Int32((r.height + pad * 2) * CGFloat(h)))
+        }
+        guard polish_card(px, Int32(w), Int32(h)) == 0 else { return nil }
+        return ctx.makeImage()
+    }
+
     // MARK: persona scontornata
 
     private static func bitmap(_ w: Int, _ h: Int) -> CGContext? {

@@ -43,7 +43,7 @@ struct PassView: View {
             ZStack(alignment: .topLeading) {
                 Glow(tint: tint)
                     .overlay { if !open { edge } }
-                    .clipShape(.rect(cornerRadius: open ? 0 : 32, style: .continuous))
+                    .clipShape(.rect(cornerRadius: open ? 0 : skin != nil ? w * 0.037 : 32, style: .continuous))
                     .shadow(color: .black.opacity(open ? 0 : 0.42), radius: 22, y: -8)
                 art(w, h)
                     .clipShape(OpenTop(radius: open ? 0 : 32, rise: 120))
@@ -55,7 +55,7 @@ struct PassView: View {
                         .transition(.opacity)
                     heroes(w, h).transition(.scale(scale: 0.86).combined(with: .opacity))
                     chrome(w).transition(.opacity)
-                } else {
+                } else if skin == nil {
                     closedText.transition(.opacity)
                 }
             }
@@ -71,9 +71,22 @@ struct PassView: View {
 
     // MARK: scritta gigante e persona
 
+    private var skin: UIImage? { doc.hero == .skin ? doc.skin.flatMap(store.image) : nil }
     private var cutout: UIImage? { doc.kind.hasFace ? doc.portrait.flatMap(store.image) : nil }
     /// Dove finisce la zona libera, sopra pannello e pulsanti.
     private func floor(_ h: CGFloat) -> CGFloat { h - insets.bottom - 8 - low }
+
+    /// Carta e codice insieme, centrati nello spazio libero.
+    private func skinTop(_ h: CGFloat) -> CGFloat {
+        let sh: CGFloat = (column - 44) / CardMetrics.ratio
+        let free: CGFloat = floor(h) - insets.top - 72
+        let used: CGFloat = sh + (doc.barcode == nil ? 0 : 22 + codeHeight(h))
+        return insets.top + 72 + max(0, (free - used) / 2)
+    }
+    private func codeHeight(_ h: CGFloat) -> CGFloat {
+        let sh: CGFloat = (column - 44) / CardMetrics.ratio
+        return min(226, max(110, floor(h) - insets.top - 72 - sh - 40))
+    }
 
     @ViewBuilder private func art(_ w: CGFloat, _ h: CGFloat) -> some View {
         let ph: CGFloat = open ? min(312, max(200, floor(h) - insets.top - 120)) : 228
@@ -89,6 +102,19 @@ struct PassView: View {
                     .opacity(open ? (digital && doc.hero == .person ? 1 : 0) : 0.15)
                     .parallax(open ? 10 : 5)
                     .position(x: open || !isDays ? w / 2 : w - 110, y: open ? bottom - ph - 18 : isDays ? 78 : 112)
+            }
+            if let img = skin {
+                // La stessa carta: chiusa riempie il suo posto, aperta sale in alto.
+                let sw: CGFloat = open ? min(w, column) - 44 : w
+                let sh: CGFloat = sw / CardMetrics.ratio
+                let y: CGFloat = open ? skinTop(h) + sh / 2 : h / 2
+                Image(uiImage: img).resizable().frame(width: sw, height: sh)
+                    .clipShape(.rect(cornerRadius: sw * 0.037, style: .continuous))
+                    .shadow(color: .black.opacity(open ? 0.45 : 0), radius: 26, y: 18)
+                    .parallax(open ? 16 : 0)
+                    .position(x: w / 2, y: y)
+                    .opacity(digital ? 1 : 0)
+                    .scaleEffect(digital ? 1 : 0.9)
             }
             if let img = cutout {
                 let pw: CGFloat = ph * img.size.width / max(1, img.size.height)
@@ -157,6 +183,13 @@ struct PassView: View {
             } else {
                 switch doc.hero {
                 case .person: Color.clear.allowsHitTesting(false)
+                case .skin:
+                    if let c = doc.barcode {
+                        let sh: CGFloat = (column - 44) / CardMetrics.ratio
+                        slab(c, height: codeHeight(h)).onTapGesture(perform: show)
+                            .position(x: column / 2, y: skinTop(h) + sh + 22 + codeHeight(h) / 2 - top)
+                            .transition(.offset(y: 60).combined(with: .opacity))
+                    } else { Color.clear.allowsHitTesting(false) }
                 case .days: DaysRing(doc: doc).frame(maxWidth: 302, maxHeight: 302).parallax(18).transition(.scale(scale: 0.8).combined(with: .opacity))
                 case .code: if let c = doc.barcode { slab(c).onTapGesture(perform: show).transition(.scale(scale: 0.86).combined(with: .opacity)) }
                 case .word(let t):
@@ -172,14 +205,14 @@ struct PassView: View {
         .animation(.spring(response: 0.48, dampingFraction: 0.84), value: side == 0)
     }
 
-    private func slab(_ c: Code) -> some View {
+    private func slab(_ c: Code, height: CGFloat = 340) -> some View {
         VStack(spacing: 16) {
             CodeView(code: c)
             Text(c.value).font(.system(size: 18, weight: .semibold)).tracking(1.2).lineLimit(1).minimumScaleFactor(0.5)
         }
         .foregroundStyle(.black)
         .padding(.horizontal, 18).padding(.top, 28).padding(.bottom, 20)
-        .frame(maxWidth: .infinity, maxHeight: 340)
+        .frame(maxWidth: .infinity, maxHeight: height)
         .background(.white, in: .rect(cornerRadius: 34, style: .continuous))
         .shadow(color: tint.dark.opacity(0.6), radius: 34, y: 24)
         .padding(.horizontal, 20)

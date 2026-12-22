@@ -43,6 +43,17 @@ enum TextParser {
         return re.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) }
     }
 
+    /// Il nome di una tessera è di solito la scritta più grande.
+    static func cardName(_ lines: [(text: String, height: Double)]) -> String {
+        let good = lines.compactMap { l -> (String, Double)? in
+            let t = l.text.filter { $0.isLetter || $0.isNumber || " &'.-".contains($0) }.trimmingCharacters(in: .whitespaces)
+            let letters = t.filter(\.isLetter).count
+            return (3...24).contains(t.count) && letters * 10 >= t.count * 7 ? (t, l.height) : nil
+        }
+        guard let best = good.max(by: { $0.1 < $1.1 })?.0 else { return "" }
+        return best == best.uppercased() && best.count > 4 ? best.capitalized : best
+    }
+
     static func luhn(_ digits: String) -> Bool {
         var sum = 0
         for (i, c) in digits.reversed().enumerated() {

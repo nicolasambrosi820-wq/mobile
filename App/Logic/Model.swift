@@ -35,6 +35,8 @@ enum Kind: String, Codable, CaseIterable, Identifiable {
     var tint: Int { Kind.allCases.firstIndex(of: self)! }
     var usesTaxCode: Bool { self == .identity || self == .health }
     var isTicket: Bool { self == .transit }
+    /// Carte che devono sembrare quelle vere.
+    var wearsPhoto: Bool { [.loyalty, .membership, .payment].contains(self) }
     /// Dove ha senso mostrare il viso preso dal documento.
     var hasFace: Bool { [.identity, .license, .passport, .membership, .transit].contains(self) }
 }
@@ -81,9 +83,13 @@ struct Doc: Identifiable, Codable, Equatable {
     var route: String?
     /// Versione del viso ritagliato: 2 = scontornato.
     var look: Int?
+    /// La foto del fronte ripulita, usata come carta vera.
+    var skin: String?
+    /// true = preferisce la carta disegnata alla foto.
+    var drawn: Bool?
 
     /// Tutti i file che appartengono al documento.
-    var files: [String] { pages + (portrait.map { [$0] } ?? []) }
+    var files: [String] { pages + [portrait, skin].compactMap { $0 } }
 
     var name: String { title.isEmpty ? kind.title : title }
 
@@ -145,8 +151,9 @@ struct Doc: Identifiable, Codable, Equatable {
     var lastDigits: String { String(number.filter(\.isNumber).suffix(4)) }
 
     /// Il protagonista della carta aperta.
-    enum Hero: Equatable { case person, days, code, word(String), symbol }
+    enum Hero: Equatable { case skin, person, days, code, word(String), symbol }
     var hero: Hero {
+        if kind.wearsPhoto, skin != nil, drawn != true { return .skin }
         if kind.isTicket, expiry != nil { return .days }
         if [.health, .loyalty, .transit].contains(kind), barcode != nil { return .code }
         if portrait != nil, kind.hasFace { return .person }
@@ -163,7 +170,38 @@ struct Doc: Identifiable, Codable, Equatable {
         case .person: return firstName
         case .days: return String(max(0, daysLeft ?? 0))
         case .word(let w): return w
-        case .code, .symbol: return ""
+        case .skin, .code, .symbol: return ""
         }
+    }
+}
+
+enum Side: Hashable {
+    case photo(String), code(Code)
+}
+
+extension Doc {
+    var sides: [Side] { pages.map(Side.photo) + (barcode.map { [Side.code($0)] } ?? []) }
+    /// Lati oltre a quello principale. Quello che si vede già non si ripete.
+    var backs: [Side] {
+        switch hero {
+        case .skin: return pages.dropFirst().map(Side.photo)
+        case .code: return pages.map(Side.photo)
+        default: return sides
+        }
+    }
+    var faces: Int { backs.count + 1 }
+
+    func sideName(_ i: Int) -> String {
+        guard i < pages.count else { return "Codice" }
+        if pages.count == 1 { return "Foto" }
+        return i == 0 ? "Fronte" : i == 1 ? "Retro" : "Pagina \(i + 1)"
+    }
+    func faceName(_ i: Int) -> String { i == 0 ? heroName : sideName(hero == .skin ? i : i - 1) }
+
+    /// Da quale lato parte lo schermo intero.
+    func presentIndex(_ side: Int) -> Int {
+        let last = max(0, sides.count - 1)
+        if side > 0 { return min(hero == .skin ? side : side - 1, last) }
+        return hero == .code || (hero == .skin && barcode != nil) ? last : 0
     }
 }

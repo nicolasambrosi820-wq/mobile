@@ -25,7 +25,8 @@ jobs:
       - name: Test logica
         run: |
           curl -sSL -o /tmp/astronaut.png https://raw.githubusercontent.com/scikit-image/scikit-image/v0.22.0/skimage/data/astronaut.png
-          swiftc -O App/Logic/*.swift Tests/main.swift -o /tmp/t && /tmp/t && mkdir -p dist && cd /tmp && zip -q "$GITHUB_WORKSPACE/dist/finder.zip" finder-*.png
+          clang -O3 -c App/Native/polish.c -o /tmp/polish.o
+          swiftc -O -import-objc-header App/Native/polish.h /tmp/polish.o App/Logic/*.swift Tests/main.swift -o /tmp/t && /tmp/t && mkdir -p dist && cd /tmp && zip -q "$GITHUB_WORKSPACE/dist/finder.zip" finder-*.png
       - name: Progetto
         run: |
           curl -sSL -o /tmp/xg.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
@@ -45,7 +46,7 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release create "tasca-${{ github.run_number }}-${{ matrix.os }}" dist/* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --prerelease --title "Tasca 2.0 (${{ github.run_number }})" --notes "IPA non firmata."
+            --prerelease --title "Tasca 2.1 (${{ github.run_number }})" --notes "IPA non firmata."
       - name: Schermate
         continue-on-error: true
         timeout-minutes: 35

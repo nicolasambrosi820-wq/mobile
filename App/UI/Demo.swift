@@ -19,7 +19,7 @@ enum Demo {
             Doc(kind: .health, holder: "Mario Rossi", number: "80380001234567890123", taxCode: "RSSMRA85T10A562S", expiry: d(41), pages: ["ts-a", "ts-b"]),
             Doc(kind: .license, holder: "Mario Rossi", number: "U1234567A", expiry: d(900), pages: ["pt-a", "pt-b"], portrait: "face"),
             Doc(kind: .payment, title: "Carta prepagata", holder: "Mario Rossi", number: "4111 1111 1111 1111", expiry: d(500), pages: ["cc-a"]),
-            Doc(kind: .loyalty, title: "Supermercato", code: Code(value: "4006381333931", symbology: .ean13)),
+            Doc(kind: .loyalty, title: "Supermercato", code: Code(value: "4006381333931", symbology: .ean13), pages: ["fid-a", "fid-b"], photoTint: [0x8A5CFF, 0x4A20B8], skin: "fid-a"),
             Doc(kind: .transit, title: "Abbonamento ATV", holder: "Mario Rossi", expiry: d(19), pages: ["bus-a"], validFrom: d(-11), route: "Paese - Verona"),
         ]
     }
@@ -102,7 +102,7 @@ enum Demo {
             var v1 = Store.peek(); v1[0].photoTint = nil; v1[0].portrait = nil; v1[0].look = nil
             check(store.testReload(v1) && store.docs[0].photoTint == nil, "archivio 1.0 aperto")
             await store.upgrade()
-            check(Store.peek()[0].look == 2 && Store.peek()[0].photoTint?.count == 2 && Store.peek()[0].name == "Cambiata", "archivio 1.0 aggiornato")
+            check(Store.peek()[0].look == 3 && Store.peek()[0].photoTint?.count == 2 && Store.peek()[0].name == "Cambiata", "archivio 1.0 aggiornato")
             var ids = store.docs.map(\.id); ids.reverse(); store.reorder(ids)
             check(Store.peek().map(\.id) == ids, "ordine salvato")
             check(Photocopy.pdf([img, img], note: "Prova").count > 1000, "pdf")

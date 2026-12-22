@@ -105,11 +105,29 @@ enum Imaging {
         await Task.detached(priority: .userInitiated) { () -> UIImage in img.cgImage.flatMap(Finder.clean).map { UIImage(cgImage: $0) } ?? img }.value
     }
 
-    /// Viso e colori per la carta digitale, presi dalla prima foto.
-    static func derive(_ img: UIImage) async -> (portrait: UIImage?, tint: [UInt32]) {
-        await Task.detached(priority: .userInitiated) { () -> (portrait: UIImage?, tint: [UInt32]) in
-            guard let cg = img.cgImage else { return (nil, []) }
-            return (Finder.person(cg).map { UIImage(cgImage: $0) }, tint(cg))
+    static func tone(_ img: UIImage) async -> [UInt32] {
+        await Task.detached(priority: .userInitiated) { () -> [UInt32] in img.cgImage.map(tint) ?? [] }.value
+    }
+
+    struct Look: Sendable { var portrait: UIImage?; var tint: [UInt32] = []; var skin: UIImage? }
+
+    /// Tutto quello che serve alla carta digitale, preso dalla prima foto: viso, colori e fronte ripulito.
+    static func derive(_ img: UIImage, kind: Kind) async -> Look {
+        var hide: [CGRect] = []
+        if kind == .payment {
+            // Numero, scadenza e codici non devono vedersi sulla carta.
+            for l in await read(img).found where l.text.filter(\.isNumber).count >= 3 { hide.append(l.box) }
+        }
+        let boxes = hide
+        return await Task.detached(priority: .userInitiated) { () -> Look in
+            guard let cg = img.cgImage else { return Look() }
+            var out = Look()
+            if kind.wearsPhoto, let s = Finder.polish(cg, hide: boxes) {
+                out.skin = UIImage(cgImage: s)
+                out.tint = tint(s)
+            } else { out.tint = tint(cg) }
+            if kind.hasFace { out.portrait = Finder.person(cg).map { UIImage(cgImage: $0) } }
+            return out
         }.value
     }
 

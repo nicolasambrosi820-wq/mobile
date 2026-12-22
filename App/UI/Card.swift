@@ -26,6 +26,7 @@ extension Doc {
     var palette: Tint {
         if tint == Tint.fromPhoto, let p = photoTint, p.count == 2 { return Tint(p[0], p[1]) }
         if let tint, Tint.all.indices.contains(tint) { return Tint.all[tint] }
+        if hero == .skin, let p = photoTint, p.count == 2 { return Tint(p[0], p[1]) }
         return Tint.all[kind.tint]
     }
 }
@@ -131,29 +132,6 @@ struct CodeFace: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.white)
         .modifier(CardShape())
-    }
-}
-
-enum Side: Hashable {
-    case photo(String), code(Code)
-}
-
-extension Doc {
-    var sides: [Side] { pages.map(Side.photo) + (barcode.map { [Side.code($0)] } ?? []) }
-    /// Lati oltre a quello digitale. Se il codice è già il protagonista non si ripete.
-    var backs: [Side] { hero == .code ? pages.map(Side.photo) : sides }
-    var faces: Int { backs.count + 1 }
-
-    func sideName(_ i: Int) -> String {
-        guard i < pages.count else { return "Codice" }
-        if pages.count == 1 { return "Foto" }
-        return i == 0 ? "Fronte" : i == 1 ? "Retro" : "Pagina \(i + 1)"
-    }
-    func faceName(_ i: Int) -> String { i == 0 ? heroName : sideName(i - 1) }
-    /// Da quale lato parte lo schermo intero.
-    func presentIndex(_ side: Int) -> Int {
-        if side > 0 { return min(side - 1, max(0, sides.count - 1)) }
-        return hero == .code ? sides.count - 1 : 0
     }
 }
 

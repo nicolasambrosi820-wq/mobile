@@ -55,7 +55,7 @@ import UserNotifications
     /// Prepara le foto in anticipo, così la carta si gira senza scatti.
     func warm() {
         guard !Demo.on else { return }
-        let files = docs.prefix(8).flatMap { $0.files.prefix(3) }
+        let files = docs.prefix(8).flatMap { $0.files.prefix(4) }
         let cache = cache
         Task.detached(priority: .utility) {
             for f in files where cache.object(forKey: f as NSString) == nil {
@@ -95,16 +95,18 @@ import UserNotifications
 
     func save(_ draft: Draft) async throws {
         var doc = draft.doc
-        // Viso e colori si ricalcolano solo se la prima foto è cambiata.
+        // Viso, colori e carta si ricalcolano solo se è cambiata la prima foto o il tipo.
         if let first = draft.pages.first {
-            if first.file == nil || doc.look != 2 || doc.pages.first != first.file {
-                let d = await Imaging.derive(first.image)
+            let before = docs.first { $0.id == doc.id }
+            if first.file == nil || doc.look != 3 || before?.kind != doc.kind || before?.pages.first != first.file {
+                let d = await Imaging.derive(first.plain ?? first.image, kind: doc.kind)
                 doc.photoTint = d.tint
-                doc.portrait = nil
+                doc.portrait = nil; doc.skin = nil
                 if let p = d.portrait { doc.portrait = try write(p, cutout: true) }
-                doc.look = 2
+                if let s = d.skin { doc.skin = try write(s) }
+                doc.look = 3
             }
-        } else { doc.photoTint = nil; doc.portrait = nil }
+        } else { doc.photoTint = nil; doc.portrait = nil; doc.skin = nil }
         doc.title = doc.title.trimmingCharacters(in: .whitespacesAndNewlines)
         doc.taxCode = doc.taxCode.uppercased().filter { !$0.isWhitespace }
         var files: [String] = []
@@ -136,18 +138,19 @@ import UserNotifications
     /// I documenti salvati con versioni vecchie non hanno il viso scontornato: lo aggiungiamo adesso, senza toccare le foto.
     func upgrade() async {
         guard loaded, !Demo.on else { return }
-        for doc in docs where doc.look != 2 && !doc.pages.isEmpty {
+        for doc in docs where doc.look != 3 && !doc.pages.isEmpty {
             guard let img = image(doc.pages[0]) else { continue }
-            let d = await Imaging.derive(img)
-            guard let i = docs.firstIndex(where: { $0.id == doc.id }), docs[i].look != 2,
+            let d = await Imaging.derive(img, kind: doc.kind)
+            guard let i = docs.firstIndex(where: { $0.id == doc.id }), docs[i].look != 3,
                   docs[i].pages.first == doc.pages[0] else { continue }
             var new = docs
             new[i].photoTint = d.tint
-            let old = new[i].portrait
+            let old = new[i].files
             new[i].portrait = d.portrait.flatMap { try? write($0, cutout: true) }
-            new[i].look = 2
+            new[i].skin = d.skin.flatMap { try? write($0) }
+            new[i].look = 3
             withAnimation(.smooth(duration: 0.6)) { try? commit(new) }
-            if let old, docs.first(where: { $0.id == doc.id })?.portrait != old { erase([old]) }
+            if let now = docs.first(where: { $0.id == doc.id }), now.look == 3 { erase(Set(old).subtracting(now.files)) }
         }
     }
 

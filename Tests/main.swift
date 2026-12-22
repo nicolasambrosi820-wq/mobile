@@ -51,6 +51,12 @@ check(day(bus3.validFrom) == "2026-09-01" && day(bus3.expiry) == "2027-08-31", "
 // Un archivio salvato dalla 1.0 deve aprirsi ancora.
 let old = #"[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","kind":"identity","title":"","holder":"Mario Rossi","number":"CA00000AA","taxCode":"","pages":["a.jpg"],"notes":""}]"#
 check((try? JSONDecoder().decode([Doc].self, from: Data(old.utf8)))?.first?.holder == "Mario Rossi", "archivio della versione 1.0")
+var fid = Doc(kind: .loyalty, code: Code(value: "0401006630442", symbology: .ean13), pages: ["a.jpg", "b.jpg"], skin: "s.jpg")
+check(fid.hero == .skin && fid.backs == [.photo("b.jpg")] && fid.faceName(0) == "Carta" && fid.faceName(1) == "Retro" && fid.presentIndex(0) == 2 && fid.presentIndex(1) == 1, "tessera con la foto")
+fid.drawn = true
+check(fid.hero == .code, "tessera disegnata")
+check(BarcodeEncoder.ean13("0401006630442") != nil, "codice con lo zero davanti")
+check(TextParser.cardName([("GRANDI MAGAZZINI", 0.02), ("DUPLICARD®", 0.2), ("Poli", 0.08)]) == "Duplicard", "nome della tessera")
 var doc = Doc(); doc.kind = .health; doc.taxCode = "RSSMRA85T10A562S"
 check(doc.barcode?.symbology == .code39, "codice della tessera")
 let sealed = try Backup.seal(BackupContent(docs: [doc], files: ["a.jpg": Data([1, 2, 3])]), password: "però lunga")
@@ -89,6 +95,7 @@ for (n, cover, turn, dark) in [("grande", 0.93, 0.02, false), ("media", 0.7, 0.1
     let real = cover * cover * 1600 / (85.6 / 53.98) / 1100
     print(abs(area / real - 1) < 0.06 ? "ok   " : "NOTA ", "ritaglio \(n): area \(area) vera \(real) in \(Date.now.timeIntervalSince(began))s")
     png(i, n)
+    if n == "grande" { if let c = Finder.polish(i) { png(c, "tessera"); check(c.width == 1600, "pulizia tessera \(c.width)x\(c.height)") } else { check(false, "pulizia tessera") } }
     if let c = Finder.clean(i) { png(c, n + "-pulita"); check(c.width == i.width && c.height == i.height, "pulizia \(n)") } else { check(false, "pulizia \(n)") }
 }
 if let src = NSImage(contentsOfFile: "/tmp/astronaut.png")?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
