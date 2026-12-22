@@ -254,7 +254,7 @@ struct HomeView: View {
     }
 
     private func close() {
-        withAnimation(calm ? .smooth(duration: 0.25) : .spring(response: 0.52, dampingFraction: 0.86)) { selected = nil; drag = 0 } completion: {
+        withAnimation(calm ? .smooth(duration: 0.25) : .spring(response: 0.52, dampingFraction: 0.86)) { selected = nil; side = 0; drag = 0 } completion: {
             if selected == nil { front = nil; side = 0 }
         }
     }

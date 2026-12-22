@@ -246,8 +246,11 @@ struct PassView: View, Animatable {
         .foregroundStyle(.black)
         .padding(.horizontal, 18).padding(.top, 28).padding(.bottom, 20)
         .frame(maxWidth: .infinity, maxHeight: height)
-        .background(.white, in: .rect(cornerRadius: 34, style: .continuous))
-        .shadow(color: tint.dark.opacity(0.6), radius: 34, y: 24)
+        .background {
+            // L'ombra è solo della targhetta: sul bianco intorno alle barre non deve cadere niente.
+            RoundedRectangle(cornerRadius: 34, style: .continuous).fill(.white)
+                .shadow(color: tint.dark.opacity(0.6), radius: 34, y: 24)
+        }
         .padding(.horizontal, 20)
         .parallax(12)
     }
