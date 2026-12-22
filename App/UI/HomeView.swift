@@ -42,65 +42,88 @@ struct HomeView: View {
     }
 
     var body: some View {
+        presented
+            .sensoryFeedback(.impact(weight: .light), trigger: selected)
+            .sensoryFeedback(.selection, trigger: side)
+            .onAppear { Tilt.shared.start(); sync() }
+            .onChange(of: store.loaded) { sync() }
+            .onChange(of: router.open) { sync() }
+            .onChange(of: photos) { importPhotos() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in Tilt.shared.stop() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in Tilt.shared.start() }
+    }
+
+    private var alertText: String { alert ?? store.problem ?? "" }
+    private var alertShown: Binding<Bool> {
+        Binding(get: { alert != nil || store.problem != nil },
+                set: { (on: Bool) in if !on { alert = nil; store.problem = nil } })
+    }
+
+    private var presented: some View {
+        stack
+            .photosPicker(isPresented: $pickPhotos, selection: $photos, maxSelectionCount: 6, selectionBehavior: .ordered, matching: .images)
+            .fileImporter(isPresented: $pickFile, allowedContentTypes: [.pdf, .image]) { importFile($0) }
+            .fullScreenCover(item: $cover, onDismiss: flush) { coverView($0) }
+            .sheet(item: $sheet) { sheetView($0) }
+            .alert(alertText, isPresented: alertShown) { Button("OK", role: .cancel) {} }
+    }
+
+    @ViewBuilder private func coverView(_ c: Cover) -> some View {
+        switch c {
+        case .scan: DocumentScanner { imgs in finishScan(imgs) }.ignoresSafeArea()
+        case .code: CodeScanner { code in finishCode(code) }
+        case .present(let doc, let i):
+            PresentView(doc: doc, index: i).navigationTransition(.zoom(sourceID: doc.id, in: zoom))
+        }
+    }
+
+    @ViewBuilder private func sheetView(_ s: Sheet) -> some View {
+        switch s {
+        case .edit(let d): EditorView(draft: d) { close() }
+        case .share(let doc): ShareSheet(doc: doc)
+        case .settings: SettingsView()
+        }
+    }
+
+    private var stack: some View {
         NavigationStack {
-            GeometryReader { geo in
-                let w = max(200, min(geo.size.width - 32, 460)), h = w / CardMetrics.ratio
-                ZStack(alignment: .top) {
-                    pile(w: w, h: h, viewport: geo.size.height + geo.safeAreaInsets.bottom)
-                    if let doc = current {
-                        DetailPanel(doc: doc, side: $side)
-                            .frame(width: w)
-                            .padding(.top, 8 + h + 18)
-                            .offset(y: drag)
-                            .opacity(1 - min(1, drag / 160))
-                            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 60)).animation(.smooth(duration: 0.42).delay(0.12)),
-                                                    removal: .opacity.animation(.easeOut(duration: 0.14))))
-                    }
-                    if store.loaded, store.docs.isEmpty { empty }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            }
-            .background { Backdrop(tint: (current ?? visible.first)?.palette ?? Tint.all[0]) }
-            .overlay(alignment: .bottom) { bar }
-            .navigationTitle(selected == nil ? "Tasca" : "")
-            .toolbarTitleDisplayMode(.inlineLarge)
-            .toolbar {
-                if selected != nil {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Chiudi", systemImage: "xmark") { close() }
+            GeometryReader { geo in table(geo.size, bottom: geo.safeAreaInsets.bottom) }
+                .background { Backdrop(tint: backdropTint) }
+                .overlay(alignment: .bottom) { bar }
+                .navigationTitle(selected == nil ? "Tasca" : "")
+                .toolbarTitleDisplayMode(.inlineLarge)
+                .toolbar {
+                    if selected != nil {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Chiudi", systemImage: "xmark") { close() }
+                        }
                     }
                 }
-            }
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: selected)
-        .sensoryFeedback(.selection, trigger: side)
-        .onAppear { Tilt.shared.start(); sync() }
-        .onChange(of: store.loaded) { sync() }
-        .onChange(of: router.open) { sync() }
-        .onChange(of: photos) { importPhotos() }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in Tilt.shared.stop() }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in Tilt.shared.start() }
-        .photosPicker(isPresented: $pickPhotos, selection: $photos, maxSelectionCount: 6, selectionBehavior: .ordered, matching: .images)
-        .fileImporter(isPresented: $pickFile, allowedContentTypes: [.pdf, .image]) { importFile($0) }
-        .fullScreenCover(item: $cover, onDismiss: flush) { c in
-            switch c {
-            case .scan: DocumentScanner { imgs in finishScan(imgs) }.ignoresSafeArea()
-            case .code: CodeScanner { code in finishCode(code) }
-            case .present(let doc, let i):
-                PresentView(doc: doc, index: i)
-                    .navigationTransition(.zoom(sourceID: doc.id, in: zoom))
-            }
+    }
+
+    private var backdropTint: Tint { (current ?? visible.first)?.palette ?? Tint.all[0] }
+
+    private func table(_ size: CGSize, bottom: CGFloat) -> some View {
+        let w: CGFloat = max(200, min(size.width - 32, 460))
+        let h: CGFloat = w / CardMetrics.ratio
+        return ZStack(alignment: .top) {
+            pile(w: w, h: h, viewport: size.height + bottom)
+            if let doc = current { panel(doc, w: w, h: h) }
+            if store.loaded, store.docs.isEmpty { empty }
         }
-        .sheet(item: $sheet) { s in
-            switch s {
-            case .edit(let d): EditorView(draft: d) { close() }
-            case .share(let doc): ShareSheet(doc: doc)
-            case .settings: SettingsView()
-            }
-        }
-        .alert(alert ?? store.problem ?? "", isPresented: Binding(get: { alert != nil || store.problem != nil }, set: { if !$0 { alert = nil; store.problem = nil } })) {
-            Button("OK", role: .cancel) {}
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func panel(_ doc: Doc, w: CGFloat, h: CGFloat) -> some View {
+        let enter: AnyTransition = .opacity.combined(with: .offset(y: 60)).animation(.smooth(duration: 0.42).delay(0.12))
+        let leave: AnyTransition = .opacity.animation(.easeOut(duration: 0.14))
+        return DetailPanel(doc: doc, side: $side)
+            .frame(width: w)
+            .padding(.top, h + 26)
+            .offset(y: drag)
+            .opacity(1 - min(1, max(0, drag) / 160))
+            .transition(.asymmetric(insertion: enter, removal: leave))
     }
 
     // MARK: la pila
@@ -108,31 +131,19 @@ struct HomeView: View {
     private func pile(w: CGFloat, h: CGFloat, viewport: CGFloat) -> some View {
         let docs = visible
         let step: CGFloat = docs.count <= 2 ? h + 16 : 76
+        let tall: CGFloat = docs.isEmpty ? 0 : CGFloat(docs.count - 1) * step + h
         return ScrollView {
             ZStack(alignment: .top) {
                 ForEach(Array(docs.enumerated()), id: \.element.id) { i, doc in
                     let mine = doc.id == selected
-                    FlipCard(doc: doc, angle: mine && !doc.sides.isEmpty ? 180 * Double(side + 1) : 0)
-                        .animation(calm ? .smooth(duration: 0.2) : .spring(response: 0.62, dampingFraction: 0.84), value: mine)
-                        .animation(calm ? .smooth(duration: 0.2) : .spring(response: 0.55, dampingFraction: 0.82), value: side)
-                        .frame(width: w, height: h)
-                        .shadow(color: .black.opacity(0.28), radius: 14, y: mine ? 12 : -2)
-                        .matchedTransitionSource(id: doc.id, in: zoom) { $0.clipShape(.rect(cornerRadius: CardMetrics.radius)) }
-                        .contentShape(.contextMenuPreview, .rect(cornerRadius: CardMetrics.radius))
-                        .contentShape(.rect)
-                        .onTapGesture { tap(doc) }
-                        .gesture(pull, isEnabled: mine)
-                        .contextMenu { if selected == nil { menu(doc) } }
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityAction { tap(doc) }
-                        .scaleEffect(mine ? 1 - min(0.08, max(0, drag) / 2400) : 1)
+                    card(doc, mine: mine, w: w, h: h)
                         .offset(y: y(i, mine: mine, step: step, viewport: viewport))
                         .animation(.spring(response: 0.52, dampingFraction: 0.84).delay(mine ? 0 : Double(min(i, 10)) * 0.018), value: selected)
                         .animation(.spring(response: 0.7, dampingFraction: 0.8).delay(Double(min(i, 10)) * 0.045), value: dealt)
                         .transition(.scale(scale: 0.9).combined(with: .opacity))
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: docs.isEmpty ? 0 : CGFloat(docs.count - 1) * step + h, alignment: .top)
+            .frame(maxWidth: .infinity, minHeight: tall, alignment: .top)
             .padding(.top, 8)
             .padding(.bottom, 110)
             .animation(.spring(response: 0.5, dampingFraction: 0.85), value: docs.map(\.id))
@@ -144,6 +155,27 @@ struct HomeView: View {
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in
             if selected == nil { scroll.y = v }
         }
+    }
+
+    private func card(_ doc: Doc, mine: Bool, w: CGFloat, h: CGFloat) -> some View {
+        let angle: Double = mine && !doc.sides.isEmpty ? 180 * Double(side + 1) : 0
+        let lift: Animation = calm ? .smooth(duration: 0.2) : .spring(response: 0.62, dampingFraction: 0.84)
+        let flip: Animation = calm ? .smooth(duration: 0.2) : .spring(response: 0.55, dampingFraction: 0.82)
+        let shrink: CGFloat = mine ? 1 - min(0.08, max(0, drag) / 2400) : 1
+        return FlipCard(doc: doc, angle: angle)
+            .animation(lift, value: mine)
+            .animation(flip, value: side)
+            .frame(width: w, height: h)
+            .shadow(color: .black.opacity(0.28), radius: 14, y: mine ? 12 : -2)
+            .matchedTransitionSource(id: doc.id, in: zoom) { $0.clipShape(.rect(cornerRadius: CardMetrics.radius)) }
+            .contentShape(.contextMenuPreview, .rect(cornerRadius: CardMetrics.radius))
+            .contentShape(.rect)
+            .onTapGesture { tap(doc) }
+            .gesture(pull, isEnabled: mine)
+            .contextMenu { if selected == nil { menu(doc) } }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { tap(doc) }
+            .scaleEffect(shrink)
     }
 
     private func y(_ i: Int, mine: Bool, step: CGFloat, viewport: CGFloat) -> CGFloat {
@@ -211,48 +243,54 @@ struct HomeView: View {
     private var bar: some View {
         GlassEffectContainer(spacing: 14) {
             HStack(spacing: 14) {
-                if let doc = current {
-                    round("square.and.arrow.up", "Condividi", id: "left") { share(doc) }
-                        .disabled(doc.pages.isEmpty)
-                    Button { cover = .present(doc, side) } label: {
-                        Text("Mostra").font(.headline).foregroundStyle(.white).frame(width: 150, height: 56)
-                    }
-                    .buttonStyle(.plain)
-                    .glassEffect(.regular.tint(doc.palette.top).interactive(), in: .capsule)
-                    .glassEffectID("main", in: glass)
-                    .disabled(doc.sides.isEmpty)
-                    round("slider.horizontal.3", "Modifica", id: "right") { edit(doc) }
-                } else if searching {
-                    HStack(spacing: 10) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                        TextField("Cerca", text: $query).focused($typing).submitLabel(.done).autocorrectionDisabled()
-                    }
-                    .padding(.horizontal, 20)
-                    .frame(maxWidth: 360).frame(height: 56)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    .glassEffectID("left", in: glass)
-                    round("xmark", "Chiudi la ricerca", id: "right") {
-                        typing = false
-                        withAnimation(.bouncy(duration: 0.45)) { searching = false; query = "" }
-                    }
-                } else {
-                    round("magnifyingglass", "Cerca", id: "left") {
-                        withAnimation(.bouncy(duration: 0.45)) { searching = true }
-                        typing = true
-                    }
-                    Menu { addMenu } label: {
-                        Label("Aggiungi", systemImage: "plus").font(.headline).frame(width: 150, height: 56).contentShape(.capsule)
-                    }
-                    .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    .glassEffectID("main", in: glass)
-                    round("gearshape", "Impostazioni", id: "right") { sheet = .settings }
-                }
+                if let doc = current { detailBar(doc) } else if searching { searchBar } else { homeBar }
             }
             .padding(.horizontal, 16)
         }
         .padding(.bottom, 8)
         .opacity(store.loaded ? 1 : 0)
+    }
+
+    @ViewBuilder private func detailBar(_ doc: Doc) -> some View {
+        round("square.and.arrow.up", "Condividi", id: "left") { share(doc) }
+            .disabled(doc.pages.isEmpty)
+        Button { cover = .present(doc, side) } label: {
+            Text("Mostra").font(.headline).foregroundStyle(.white).frame(width: 150, height: 56)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.tint(doc.palette.top).interactive(), in: .capsule)
+        .glassEffectID("main", in: glass)
+        .disabled(doc.sides.isEmpty)
+        round("slider.horizontal.3", "Modifica", id: "right") { edit(doc) }
+    }
+
+    @ViewBuilder private var searchBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Cerca", text: $query).focused($typing).submitLabel(.done).autocorrectionDisabled()
+        }
+        .padding(.horizontal, 20)
+        .frame(maxWidth: 360).frame(height: 56)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .glassEffectID("left", in: glass)
+        round("xmark", "Chiudi la ricerca", id: "right") {
+            typing = false
+            withAnimation(.bouncy(duration: 0.45)) { searching = false; query = "" }
+        }
+    }
+
+    @ViewBuilder private var homeBar: some View {
+        round("magnifyingglass", "Cerca", id: "left") {
+            withAnimation(.bouncy(duration: 0.45)) { searching = true }
+            typing = true
+        }
+        Menu { addMenu } label: {
+            Label("Aggiungi", systemImage: "plus").font(.headline).frame(width: 150, height: 56).contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .glassEffectID("main", in: glass)
+        round("gearshape", "Impostazioni", id: "right") { sheet = .settings }
     }
 
     private func round(_ symbol: String, _ label: String, id: String, action: @escaping () -> Void) -> some View {

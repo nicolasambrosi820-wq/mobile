@@ -33,52 +33,9 @@ struct EditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section { pages.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
-                Section { kinds.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
-                Section {
-                    field("Nome", draft.doc.kind.title, $draft.doc.title)
-                    field("Intestatario", "", $draft.doc.holder).textInputAutocapitalization(.words)
-                    field("Numero", "", $draft.doc.number).textInputAutocapitalization(.characters)
-                    if draft.doc.kind.usesTaxCode || !draft.doc.taxCode.isEmpty {
-                        field("Codice fiscale", "", $draft.doc.taxCode).textInputAutocapitalization(.characters)
-                    }
-                } footer: {
-                    if draft.doc.kind == .payment { Text("Non scrivere mai PIN e CVV, nemmeno nelle note.") }
-                }
-                Section {
-                    Toggle("Scadenza", isOn: Binding(get: { draft.doc.expiry != nil },
-                                                      set: { on in withAnimation { draft.doc.expiry = on ? Calendar.current.date(byAdding: .year, value: 1, to: .now) : nil } }))
-                    if let e = draft.doc.expiry {
-                        DatePicker("Data", selection: Binding(get: { e }, set: { draft.doc.expiry = $0 }), displayedComponents: .date)
-                    }
-                }
-                Section {
-                    field("Codice a barre", draft.doc.barcode?.value ?? "", Binding(
-                        get: { draft.doc.code?.value ?? "" },
-                        set: { v in draft.doc.code = v.isEmpty ? nil : Code(value: v, symbology: draft.doc.code.map(\.symbology) ?? BarcodeEncoder.guess(v)) }))
-                    if draft.doc.code != nil {
-                        Picker("Formato", selection: Binding(get: { draft.doc.code?.symbology ?? .code128 }, set: { draft.doc.code?.symbology = $0 })) {
-                            ForEach(Symbology.allCases, id: \.self) { Text($0.name).tag($0) }
-                        }
-                        if let c = draft.doc.code, CodeImage.make(c) == nil {
-                            Text("Questo numero non va bene per il formato scelto.").font(.footnote).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                Section("Colore") { tints }
-                Section { TextField("Note", text: $draft.doc.notes, axis: .vertical).lineLimit(1...6) }
-                if !draft.isNew {
-                    Section {
-                        Button("Elimina documento", role: .destructive) { confirmDelete = true }.frame(maxWidth: .infinity)
-                            .confirmationDialog("Eliminare questo documento? Non si può annullare.", isPresented: $confirmDelete, titleVisibility: .visible) {
-                                Button("Elimina", role: .destructive) {
-                                    let doc = draft.doc
-                                    dismiss(); removed()
-                                    Task { try? await Task.sleep(for: .milliseconds(450)); withAnimation(.spring) { store.delete(doc) } }
-                                }
-                            }
-                    }
-                }
+                topSections
+                dataSections
+                endSections
             }
             .navigationTitle(draft.isNew ? "Nuovo" : "Modifica")
             .navigationBarTitleDisplayMode(.inline)
@@ -115,6 +72,61 @@ struct EditorView: View {
             }
         }
         .alert(error ?? "", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK", role: .cancel) {} }
+    }
+
+    @ViewBuilder private var topSections: some View {
+        Section { pages.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
+        Section { kinds.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
+    }
+
+    @ViewBuilder private var dataSections: some View {
+        Section {
+            field("Nome", draft.doc.kind.title, $draft.doc.title)
+            field("Intestatario", "", $draft.doc.holder).textInputAutocapitalization(.words)
+            field("Numero", "", $draft.doc.number).textInputAutocapitalization(.characters)
+            if draft.doc.kind.usesTaxCode || !draft.doc.taxCode.isEmpty {
+                field("Codice fiscale", "", $draft.doc.taxCode).textInputAutocapitalization(.characters)
+            }
+        } footer: {
+            if draft.doc.kind == .payment { Text("Non scrivere mai PIN e CVV, nemmeno nelle note.") }
+        }
+        Section {
+            Toggle("Scadenza", isOn: Binding(get: { draft.doc.expiry != nil },
+                                              set: { (on: Bool) in withAnimation { draft.doc.expiry = on ? Calendar.current.date(byAdding: .year, value: 1, to: .now) : nil } }))
+            if let e = draft.doc.expiry {
+                DatePicker("Data", selection: Binding(get: { e }, set: { draft.doc.expiry = $0 }), displayedComponents: .date)
+            }
+        }
+        Section {
+            field("Codice a barre", draft.doc.barcode?.value ?? "", Binding(
+                get: { draft.doc.code?.value ?? "" },
+                set: { v in draft.doc.code = v.isEmpty ? nil : Code(value: v, symbology: draft.doc.code.map(\.symbology) ?? BarcodeEncoder.guess(v)) }))
+            if draft.doc.code != nil {
+                Picker("Formato", selection: Binding(get: { draft.doc.code?.symbology ?? .code128 }, set: { draft.doc.code?.symbology = $0 })) {
+                    ForEach(Symbology.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                if let c = draft.doc.code, CodeImage.make(c) == nil {
+                    Text("Questo numero non va bene per il formato scelto.").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var endSections: some View {
+        Section("Colore") { tints }
+        Section { TextField("Note", text: $draft.doc.notes, axis: .vertical).lineLimit(1...6) }
+        if !draft.isNew {
+            Section {
+                Button("Elimina documento", role: .destructive) { confirmDelete = true }.frame(maxWidth: .infinity)
+                    .confirmationDialog("Eliminare questo documento? Non si può annullare.", isPresented: $confirmDelete, titleVisibility: .visible) {
+                        Button("Elimina", role: .destructive) {
+                            let doc = draft.doc
+                            dismiss(); removed()
+                            Task { try? await Task.sleep(for: .milliseconds(450)); withAnimation(.spring) { store.delete(doc) } }
+                        }
+                    }
+            }
+        }
     }
 
     private func field(_ label: String, _ hint: String, _ text: Binding<String>) -> some View {
