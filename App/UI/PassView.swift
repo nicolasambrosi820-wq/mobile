@@ -308,7 +308,7 @@ struct DaysRing: View {
         ZStack {
             Ticks(count: marks, share: lit)
             VStack(spacing: 2) {
-                Text("\(left)").font(.system(size: 140, weight: .heavy)).tracking(-8).lineLimit(1).minimumScaleFactor(0.4).contentTransition(.numericText())
+                Text("\(left)").font(.system(size: 140, weight: .heavy)).tracking(-4).lineLimit(1).minimumScaleFactor(0.4).contentTransition(.numericText()).padding(.trailing, 4)
                 Text(caption(left)).font(.system(size: 22, weight: .semibold)).opacity(0.92)
             }
             .padding(48)
