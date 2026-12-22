@@ -111,8 +111,14 @@ enum Imaging {
             let b = VNDetectBarcodesRequest()
             let h = VNImageRequestHandler(cgImage: cg)
             try? h.perform([t]); try? h.perform([b])
-            return Reading(lines: (t.results ?? []).compactMap { $0.topCandidates(1).first?.string },
-                           codes: (b.results ?? []).compactMap { o in o.payloadStringValue.map { Code(value: $0, symbology: Symbology(o.symbology)) } })
+            var out = Reading()
+            for o in t.results ?? [] {
+                if let c = o.topCandidates(1).first { out.lines.append(c.string) }
+            }
+            for o in b.results ?? [] {
+                if let v = o.payloadStringValue { out.codes.append(Code(value: v, symbology: Symbology(o.symbology))) }
+            }
+            return out
         }.value
     }
 }
