@@ -7,6 +7,14 @@ workflows:
     environment:
       xcode: latest
     scripts:
+      - name: Test logica
+        ignore_failure: true
+        script: |
+          mkdir -p dist
+          curl -sSL -o /tmp/astronaut.png https://raw.githubusercontent.com/scikit-image/scikit-image/v0.22.0/skimage/data/astronaut.png
+          clang -O3 -c App/Native/polish.c -o /tmp/polish.o
+          swiftc -O -import-objc-header App/Native/polish.h /tmp/polish.o App/Logic/*.swift Tests/main.swift -o /tmp/t && /tmp/t | tee dist/test.txt
+          cd /tmp && zip -q "$CM_BUILD_DIR/dist/finder.zip" finder-*.png
       - name: Progetto
         script: |
           curl -sSL -o /tmp/xg.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
@@ -18,7 +26,13 @@ workflows:
           xcodebuild archive -project Tasca.xcodeproj -scheme Tasca -configuration Release \
             -destination 'generic/platform=iOS' -archivePath /tmp/Tasca.xcarchive \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CURRENT_PROJECT_VERSION=$PROJECT_BUILD_NUMBER
-          mkdir -p Payload && cp -R /tmp/Tasca.xcarchive/Products/Applications/Tasca.app Payload/
-          zip -qry Tasca.ipa Payload
+          mkdir -p Payload dist && cp -R /tmp/Tasca.xcarchive/Products/Applications/Tasca.app Payload/
+          zip -qry dist/Tasca.ipa Payload
+      - name: Schermate
+        ignore_failure: true
+        script: GITHUB_WORKSPACE="$CM_BUILD_DIR" bash Tests/shots.sh
     artifacts:
-      - Tasca.ipa
+      - dist/Tasca.ipa
+      - dist/test.txt
+      - dist/finder.zip
+      - dist/shots.zip

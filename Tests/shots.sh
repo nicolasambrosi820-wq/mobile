@@ -1,7 +1,7 @@
 set -x
 D=$(xcrun simctl list devices available -j | python3 -c "
 import json,sys
-o=[(k,d) for k,v in json.load(sys.stdin)['devices'].items() if 'iOS-26' in k for d in v]
+o=[(k,d) for k,v in json.load(sys.stdin)['devices'].items() if 'iOS-2' in k for d in v]
 def pick(n):
     for k,d in reversed(o):
         if n in d['name']: return d['udid']
