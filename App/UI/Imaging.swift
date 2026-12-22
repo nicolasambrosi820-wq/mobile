@@ -109,20 +109,8 @@ enum Imaging {
     static func derive(_ img: UIImage) async -> (portrait: UIImage?, tint: [UInt32]) {
         await Task.detached(priority: .userInitiated) { () -> (portrait: UIImage?, tint: [UInt32]) in
             guard let cg = img.cgImage else { return (nil, []) }
-            return (face(cg), tint(cg))
+            return (Finder.person(cg).map { UIImage(cgImage: $0) }, tint(cg))
         }.value
-    }
-
-    private static func face(_ cg: CGImage) -> UIImage? {
-        let r = VNDetectFaceRectanglesRequest()
-        try? VNImageRequestHandler(cgImage: cg).perform([r])
-        let w = CGFloat(cg.width), h = CGFloat(cg.height)
-        guard let big = r.results?.max(by: { $0.boundingBox.width < $1.boundingBox.width }), big.boundingBox.height * h > 60 else { return nil }
-        let b = big.boundingBox
-        let fh: CGFloat = b.height * h * 1.75, fw: CGFloat = fh * 0.8
-        let cx: CGFloat = b.midX * w, cy: CGFloat = (1 - b.midY) * h - b.height * h * 0.06
-        let rect = CGRect(x: cx - fw / 2, y: cy - fh / 2, width: fw, height: fh).intersection(CGRect(x: 0, y: 0, width: w, height: h))
-        return cg.cropping(to: rect).map { upright(UIImage(cgImage: $0), limit: 600) }
     }
 
     /// La tinta più presente nel documento, portata a toni su cui il bianco si legge.

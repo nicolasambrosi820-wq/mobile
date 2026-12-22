@@ -25,6 +25,9 @@ xcrun simctl launch $P $B -faceid NO -selftest; sleep 70; xcrun simctl io $P scr
 cp "$(xcrun simctl get_app_container $P $B data)/Documents/selftest.txt" /tmp/shots/
 xcrun simctl terminate $P $B
 xcrun simctl launch $P $B -faceid NO; sleep 20; xcrun simctl io $P screenshot /tmp/shots/iphone-real-reopen.png
-for s in detail code bus; do shoot $P $s light iphone; done
+for s in home detail code bus edit; do shoot $P $s dark iphone; done
+xcrun simctl terminate $P $B
+xcrun simctl io $P recordVideo --codec h264 --force /tmp/shots/tour.mp4 & V=$!
+sleep 2; xcrun simctl launch $P $B -demo -shot tour; sleep 24; kill -INT $V; wait $V
 xcrun simctl shutdown $P
 cd /tmp && zip -qr "$GITHUB_WORKSPACE/dist/shots.zip" shots

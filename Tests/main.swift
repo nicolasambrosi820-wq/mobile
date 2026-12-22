@@ -91,4 +91,17 @@ for (n, cover, turn, dark) in [("grande", 0.93, 0.02, false), ("media", 0.7, 0.1
     png(i, n)
     if let c = Finder.clean(i) { png(c, n + "-pulita"); check(c.width == i.width && c.height == i.height, "pulizia \(n)") } else { check(false, "pulizia \(n)") }
 }
+if let src = NSImage(contentsOfFile: "/tmp/astronaut.png")?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+    let w = 1000, h = 630
+    let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    c.setFillColor(CGColor(red: 0.8, green: 0.84, blue: 0.86, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+    c.draw(src, in: CGRect(x: 40, y: 100, width: 330, height: 330))
+    c.setStrokeColor(CGColor(red: 0.6, green: 0.7, blue: 0.75, alpha: 0.5)); c.setLineWidth(1.5)
+    for i in 0..<60 {
+        let y = CGFloat(i) * 11
+        c.move(to: CGPoint(x: 0, y: y)); c.addCurve(to: CGPoint(x: 1000, y: y), control1: CGPoint(x: 300, y: y + 40), control2: CGPoint(x: 600, y: y - 40)); c.strokePath()
+    }
+    let began = Date.now
+    if let p = Finder.person(c.makeImage()!) { png(p, "persona"); print("ok    scontorno \(p.width)x\(p.height) in \(Date.now.timeIntervalSince(began))s") } else { print("NOTA  scontorno non riuscito") }
+}
 exit(failed == 0 ? 0 : 1)

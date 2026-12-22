@@ -4,11 +4,15 @@ import SwiftUI
 struct Tint: Equatable {
     let top: Color, bottom: Color
     init(_ a: UInt32, _ b: UInt32) { top = Color(hex: a); bottom = Color(hex: b) }
+    var light: Color { top.mix(with: .white, by: 0.42) }
+    var dark: Color { bottom.mix(with: .black, by: 0.55) }
+    /// Nello stesso ordine dei tipi di documento.
     static let all = [
-        Tint(0x2F6FB5, 0x12345F), Tint(0x1F9E8C, 0x0A5257), Tint(0xD2688A, 0x7E2A4D),
-        Tint(0x86283C, 0x3E0E1B), Tint(0x3A3D45, 0x14151A), Tint(0xE58A3C, 0xA9431A),
-        Tint(0x6A5AD0, 0x2C2473), Tint(0x4B9650, 0x1D4F2B), Tint(0x7D8794, 0x424B57),
+        Tint(0x2F6BFF, 0x1436B8), Tint(0x1FC39C, 0x0A7F72), Tint(0xFF5C93, 0xB01E5E),
+        Tint(0xC9304F, 0x6B0F26), Tint(0x687084, 0x23262F), Tint(0xF0A52A, 0xB4580A),
+        Tint(0xFF7A3C, 0xD43D24), Tint(0x8A5CFF, 0x4A20B8), Tint(0x4FA8E8, 0x1D5A96),
     ]
+    static let fromPhoto = -1
 }
 
 extension Color {
@@ -18,197 +22,67 @@ extension Color {
 }
 
 extension Doc {
-    /// Colore scelto a mano, altrimenti quello preso dalla foto, altrimenti quello del tipo.
+    /// Colore del tipo, oppure quello scelto nel tema.
     var palette: Tint {
-        if let tint { return Tint.all[min(max(tint, 0), Tint.all.count - 1)] }
-        if let p = photoTint, p.count == 2 { return Tint(p[0], p[1]) }
+        if tint == Tint.fromPhoto, let p = photoTint, p.count == 2 { return Tint(p[0], p[1]) }
+        if let tint, Tint.all.indices.contains(tint) { return Tint.all[tint] }
         return Tint.all[kind.tint]
     }
-    /// Ogni documento ha il suo disegno, sempre uguale nel tempo.
-    var seed: Int { Int(id.uuid.0) << 8 | Int(id.uuid.1) }
 }
 
 /// Inclinazione del telefono, per far vivere l'ologramma. Si ferma quando non serve.
 @MainActor @Observable final class Tilt {
     static let shared = Tilt()
     private(set) var x = 0.0
+    private(set) var y = 0.0
     @ObservationIgnored private let manager = CMMotionManager()
 
     func start() {
         guard manager.isDeviceMotionAvailable, !manager.isDeviceMotionActive, !UIAccessibility.isReduceMotionEnabled else { return }
-        manager.deviceMotionUpdateInterval = 1 / 30
+        manager.deviceMotionUpdateInterval = 1 / 60
         manager.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
             guard let m else { return }
             MainActor.assumeIsolated {
                 guard let self else { return }
-                let v = self.x + (m.gravity.x + m.gravity.z * 0.6 - self.x) * 0.2
-                if abs(v - self.x) > 0.002 { self.x = v }
+                let nx: Double = min(0.6, max(-0.6, m.gravity.x))
+                let ny: Double = min(0.6, max(-0.6, m.gravity.y + 0.7))
+                let vx: Double = self.x + (nx - self.x) * 0.16
+                let vy: Double = self.y + (ny - self.y) * 0.16
+                if abs(vx - self.x) > 0.0015 { self.x = vx }
+                if abs(vy - self.y) > 0.0015 { self.y = vy }
             }
         }
     }
     func stop() { manager.stopDeviceMotionUpdates() }
 }
 
-/// Rosone da carta valori: cerchi ondulati concentrici.
-struct Rosette: Shape {
-    let seed: Int
-    func path(in r: CGRect) -> Path {
-        let petals = Double(7 + seed % 6), inner = Double(3 + seed / 7 % 4)
-        let R = min(r.width, r.height) / 2
-        var p = Path()
-        for k in 0..<13 {
-            let t = Double(k) / 12, base = R * (0.22 + 0.66 * t), amp = 0.13 + 0.05 * sin(t * .pi)
-            for i in 0...240 {
-                let a = Double(i) / 240 * 2 * .pi
-                let w1: Double = cos(petals * a + t * 2.6)
-                let w2: Double = cos(inner * a - t * 1.7)
-                let rad: Double = base * (1.0 + amp * w1 * w2)
-                let pt = CGPoint(x: Double(r.midX) + rad * cos(a), y: Double(r.midY) + rad * sin(a))
-                i == 0 ? p.move(to: pt) : p.addLine(to: pt)
-            }
-        }
-        return p
+/// Sposta un livello con l'inclinazione: più "depth" è grande, più sembra vicino.
+struct Parallax: ViewModifier {
+    let depth: CGFloat
+    func body(content: Content) -> some View {
+        content.offset(x: Tilt.shared.x * depth, y: -Tilt.shared.y * depth * 0.6)
     }
 }
+extension View { func parallax(_ depth: CGFloat) -> some View { modifier(Parallax(depth: depth)) } }
 
-/// Fondino a onde, come sui documenti veri.
-struct Waves: Shape {
-    let seed: Int
-    func path(in r: CGRect) -> Path {
-        let f = 0.012 + Double(seed % 9) * 0.0012, ph = Double(seed % 31)
-        var p = Path()
-        for l in 0..<34 {
-            let y0 = Double(l) / 33 * (r.height + 60) - 30
-            var x = 0.0
-            while x <= r.width + 8 {
-                let a1: Double = x * f + Double(l) * 0.17 + ph
-                let a2: Double = x * f * 2.7 - Double(l) * 0.23
-                let y: Double = y0 + 11.0 * sin(a1) + 5.0 * sin(a2)
-                x == 0 ? p.move(to: CGPoint(x: x, y: y)) : p.addLine(to: CGPoint(x: x, y: y))
-                x += 8
-            }
-        }
-        return p
-    }
-}
-
-private struct Hologram: View {
-    let seed: Int
+/// La luce della carta.
+struct Glow: View {
+    let tint: Tint
     var body: some View {
-        let t = Tilt.shared.x
-        AngularGradient(colors: [Color(hex: 0x9BE7FF), Color(hex: 0xC9B6FF), Color(hex: 0xFFB8DC), Color(hex: 0xFFE9A8), Color(hex: 0xB5FFD0), Color(hex: 0x9BE7FF)],
-                        center: UnitPoint(x: 0.5 + t * 0.35, y: 0.5 - t * 0.25), angle: .degrees(t * 300))
-            .mask(Rosette(seed: seed).stroke(lineWidth: 0.8))
-            .opacity(0.5)
+        GeometryReader { g in
+            let r: CGFloat = max(g.size.width * 0.95, g.size.height * 0.86)
+            RadialGradient(stops: [.init(color: tint.light, location: 0), .init(color: tint.top, location: 0.3), .init(color: tint.bottom, location: 0.66), .init(color: tint.dark, location: 1)],
+                           center: UnitPoint(x: 0.68, y: 0.26), startRadius: 0, endRadius: r)
+                .scaleEffect(1.25)
+                .parallax(-46)
+        }
     }
 }
 
 enum CardMetrics {
     static let ratio: CGFloat = 85.6 / 53.98
-    static let radius: CGFloat = 20
-}
-
-/// La carta digitale di Tasca: grafica nostra, dati e viso presi dal documento.
-struct CardFace: View {
-    let doc: Doc
-    @Environment(Store.self) private var store
-
-    var body: some View {
-        let p = doc.palette
-        GeometryReader { g in
-            ZStack {
-                LinearGradient(colors: [p.top, p.bottom], startPoint: .topLeading, endPoint: .bottomTrailing)
-                Waves(seed: doc.seed).stroke(.white.opacity(0.10), lineWidth: 0.6)
-                Hologram(seed: doc.seed)
-                    .frame(width: g.size.height * 0.95, height: g.size.height * 0.95)
-                    .position(x: g.size.width * 0.82, y: g.size.height * 0.56)
-                VStack(alignment: .leading, spacing: 0) {
-                    header
-                    Spacer(minLength: 8)
-                    if doc.kind.isTicket { ticket } else { person }
-                }
-                .foregroundStyle(.white)
-                .padding(20)
-            }
-        }
-        .modifier(CardShape())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(doc.name) \(doc.holder)")
-    }
-
-    private var header: some View {
-        HStack(spacing: 12) {
-            Image(systemName: doc.kind.symbol).font(.system(size: 19, weight: .medium)).frame(width: 28)
-            Text(doc.name).font(.system(size: 18, weight: .semibold)).lineLimit(1)
-            Spacer(minLength: 8)
-            if let e = doc.expiryShort {
-                Text(e).fixedSize().font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(hex: 0xFFE08A))
-            }
-        }
-    }
-
-    @ViewBuilder private var portrait: some View {
-        if doc.kind.hasFace, let f = doc.portrait, let img = store.image(f) {
-            Image(uiImage: img).resizable().scaledToFill()
-                .frame(width: 84, height: 106)
-                .clipShape(.rect(cornerRadius: 12, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.35), lineWidth: 0.8) }
-        }
-    }
-
-    private var person: some View {
-        HStack(alignment: .bottom, spacing: 14) {
-            portrait
-            VStack(alignment: .leading, spacing: 4) {
-                if !doc.holder.isEmpty { Text(doc.holder).font(.system(size: 18, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.8) }
-                if !doc.maskedNumber.isEmpty { mono(doc.maskedNumber) }
-                if !doc.taxCode.isEmpty { mono(doc.taxCode) }
-                if let e = doc.expiry { small((doc.daysLeft ?? 0) < 0 ? "Scaduta il \(day(e))" : "Scade il \(day(e))") }
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
-    private var ticket: some View {
-        HStack(alignment: .bottom, spacing: 14) {
-            portrait
-            VStack(alignment: .leading, spacing: 5) {
-                if let r = doc.route, !r.isEmpty { Text(r).font(.system(size: 19, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.7) }
-                if !doc.holder.isEmpty { Text(doc.holder).font(.system(size: 15, weight: .medium)).lineLimit(1) }
-                if let e = doc.expiry {
-                    if let r = doc.remaining {
-                        Capsule().fill(.white.opacity(0.22)).frame(height: 5)
-                            .overlay(alignment: .leading) {
-                                GeometryReader { g in Capsule().fill(.white).frame(width: max(5, g.size.width * r)) }
-                            }
-                            .padding(.top, 5)
-                    }
-                    HStack {
-                        small(doc.validFrom.map { "\(day($0)) – \(day(e))" } ?? "Fino al \(day(e))")
-                        Spacer(minLength: 6)
-                        small(left)
-                    }
-                }
-            }
-        }
-    }
-
-    private var left: String {
-        switch doc.validity {
-        case .expired: return "Scaduto"
-        case .future: return "Non ancora attivo"
-        case .none: return ""
-        case .active:
-            let d = doc.daysLeft ?? 0
-            return d == 0 ? "Ultimo giorno" : d == 1 ? "Ancora 1 giorno" : "Ancora \(d) giorni"
-        }
-    }
-
-    private func mono(_ s: String) -> some View {
-        Text(s).font(.system(size: 14, weight: .medium, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.7).opacity(0.92)
-    }
-    private func small(_ s: String) -> some View { Text(s).font(.system(size: 13, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8).opacity(0.85) }
-    private func day(_ d: Date) -> String { d.formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier: "it"))) }
+    static let radius: CGFloat = 24
+    static let closed: CGFloat = 206
 }
 
 struct CardShape: ViewModifier {
@@ -266,21 +140,26 @@ enum Side: Hashable {
 
 extension Doc {
     var sides: [Side] { pages.map(Side.photo) + (barcode.map { [Side.code($0)] } ?? []) }
-    /// Facce della carta: 0 è quella digitale, poi le foto e il codice.
-    var faces: Int { sides.count + 1 }
-    func faceIndex(_ turns: Int) -> Int { ((turns % faces) + faces) % faces }
+    /// Lati oltre a quello digitale. Se il codice è già il protagonista non si ripete.
+    var backs: [Side] { hero == .code ? pages.map(Side.photo) : sides }
+    var faces: Int { backs.count + 1 }
 
     func sideName(_ i: Int) -> String {
         guard i < pages.count else { return "Codice" }
         if pages.count == 1 { return "Foto" }
         return i == 0 ? "Fronte" : i == 1 ? "Retro" : "Pagina \(i + 1)"
     }
-    func faceName(_ i: Int) -> String { i == 0 ? "Carta" : sideName(i - 1) }
+    func faceName(_ i: Int) -> String { i == 0 ? heroName : sideName(i - 1) }
+    /// Da quale lato parte lo schermo intero.
+    func presentIndex(_ side: Int) -> Int {
+        if side > 0 { return min(side - 1, max(0, sides.count - 1)) }
+        return hero == .code ? sides.count - 1 : 0
+    }
 }
 
-/// Carta che si gira in 3D: ogni mezzo giro mostra la faccia successiva.
-struct FlipCard: View, Animatable {
-    let doc: Doc
+/// I lati veri del documento, che si girano in 3D.
+struct FlipSides: View, Animatable {
+    let sides: [Side]
     var angle: Double
     @Environment(Store.self) private var store
     nonisolated var animatableData: Double {
@@ -290,34 +169,25 @@ struct FlipCard: View, Animatable {
 
     var body: some View {
         let n = Int((angle / 180).rounded())
-        let i = doc.faceIndex(n)
-        face(i).rotation3DEffect(.degrees(angle - Double(n) * 180), axis: (0, 1, 0), perspective: 0.35)
-    }
-
-    @ViewBuilder private func face(_ i: Int) -> some View {
-        if i == 0 { CardFace(doc: doc) }
-        else {
-            switch doc.sides[i - 1] {
-            case .photo(let f): PhotoFace(image: store.image(f))
-            case .code(let c): CodeFace(code: c)
+        let i = min(sides.count - 1, max(0, n))
+        Group {
+            if sides.indices.contains(i) {
+                switch sides[i] {
+                case .photo(let f):
+                    if let img = store.image(f) {
+                        Image(uiImage: img).resizable().scaledToFit().clipShape(.rect(cornerRadius: 20, style: .continuous))
+                    }
+                case .code(let c): CodeFace(code: c).aspectRatio(c.symbology.is2D ? 1 : CardMetrics.ratio, contentMode: .fit)
+                }
             }
         }
+        .shadow(color: .black.opacity(0.4), radius: 28, y: 18)
+        .rotation3DEffect(.degrees(angle - Double(n) * 180), axis: (0, 1, 0), perspective: 0.4)
     }
 }
 
 struct Backdrop: View {
-    let tint: Tint
-    @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        let dark = scheme == .dark
-        let base = dark ? Color(hex: 0x0B0C10) : Color(hex: 0xECEEF2)
-        let a = base.mix(with: tint.top, by: dark ? 0.42 : 0.34), b = base.mix(with: tint.bottom, by: dark ? 0.5 : 0.18)
-        MeshGradient(width: 3, height: 3,
-                     points: [[0, 0], [0.5, 0], [1, 0], [0, 0.45], [0.6, 0.38], [1, 0.55], [0, 1], [0.5, 1], [1, 1]],
-                     colors: [b, a, base, base, b, a, base, base, b])
-            .ignoresSafeArea()
-            .animation(.smooth(duration: 0.7), value: tint)
-    }
+    var body: some View { Color(hex: 0x050507).ignoresSafeArea() }
 }
 
 /// Il segno dell'app: una tasca con le carte che spuntano.

@@ -15,9 +15,9 @@ enum Demo {
         if shot == "empty" { return [] }
         func d(_ s: Int) -> Date { Calendar.current.date(byAdding: .day, value: s, to: .now)! }
         return [
-            Doc(kind: .identity, holder: "Mario Rossi", number: "CA00000AA", taxCode: "RSSMRA85T10A562S", expiry: d(1900), pages: ["id-a", "id-b"], portrait: "face", photoTint: [0x4F7FA8, 0x1D3A52]),
+            Doc(kind: .identity, holder: "Mario Rossi", number: "CA00000AA", taxCode: "RSSMRA85T10A562S", expiry: d(1900), pages: ["id-a", "id-b"], portrait: "face"),
             Doc(kind: .health, holder: "Mario Rossi", number: "80380001234567890123", taxCode: "RSSMRA85T10A562S", expiry: d(41), pages: ["ts-a", "ts-b"]),
-            Doc(kind: .license, holder: "Mario Rossi", number: "U1234567A", expiry: d(900), pages: ["pt-a", "pt-b"], portrait: "face", photoTint: [0xA8506E, 0x4C1B30]),
+            Doc(kind: .license, holder: "Mario Rossi", number: "U1234567A", expiry: d(900), pages: ["pt-a", "pt-b"], portrait: "face"),
             Doc(kind: .payment, title: "Carta prepagata", holder: "Mario Rossi", number: "4111 1111 1111 1111", expiry: d(500), pages: ["cc-a"]),
             Doc(kind: .loyalty, title: "Supermercato", code: Code(value: "4006381333931", symbology: .ean13)),
             Doc(kind: .transit, title: "Abbonamento ATV", holder: "Mario Rossi", expiry: d(19), pages: ["bus-a"], validFrom: d(-11), route: "Paese - Verona"),
@@ -27,10 +27,15 @@ enum Demo {
     @MainActor static func image(_ name: String) -> UIImage {
         if name == "face" {
             return UIGraphicsImageRenderer(size: CGSize(width: 400, height: 500)).image { c in
-                UIColor(white: 0.82, alpha: 1).setFill(); c.fill(CGRect(x: 0, y: 0, width: 400, height: 500))
-                UIColor(white: 0.5, alpha: 1).setFill()
-                UIBezierPath(ovalIn: CGRect(x: 110, y: 90, width: 180, height: 220)).fill()
-                UIBezierPath(ovalIn: CGRect(x: 30, y: 330, width: 340, height: 340)).fill()
+                _ = c
+                UIColor(white: 0.45, alpha: 1).setFill()
+                UIBezierPath(ovalIn: CGRect(x: 10, y: 372, width: 380, height: 340)).fill()
+                UIColor(white: 0.72, alpha: 1).setFill()
+                UIBezierPath(roundedRect: CGRect(x: 155, y: 280, width: 90, height: 130), cornerRadius: 40).fill()
+                UIColor(white: 0.2, alpha: 1).setFill()
+                UIBezierPath(ovalIn: CGRect(x: 78, y: 4, width: 244, height: 270)).fill()
+                UIColor(white: 0.86, alpha: 1).setFill()
+                UIBezierPath(ovalIn: CGRect(x: 104, y: 70, width: 192, height: 270)).fill()
             }
         }
         let size = CGSize(width: 1016, height: 640)
@@ -94,10 +99,10 @@ enum Demo {
             check(n == 1 && FileManager.default.fileExists(atPath: files[0].path) && Store.peek().count == 1, "ripristinato dal backup")
             check(try store.restore(Backup.open(sealed, password: "password di prova")) == 0, "nessun doppione")
             // Come se arrivasse dalla 1.0: niente colori, poi l'aggiornamento li aggiunge.
-            var v1 = Store.peek(); v1[0].photoTint = nil; v1[0].portrait = nil
+            var v1 = Store.peek(); v1[0].photoTint = nil; v1[0].portrait = nil; v1[0].look = nil
             check(store.testReload(v1) && store.docs[0].photoTint == nil, "archivio 1.0 aperto")
             await store.upgrade()
-            check(Store.peek()[0].photoTint?.count == 2 && Store.peek()[0].name == "Cambiata", "archivio 1.0 aggiornato")
+            check(Store.peek()[0].look == 2 && Store.peek()[0].photoTint?.count == 2 && Store.peek()[0].name == "Cambiata", "archivio 1.0 aggiornato")
             var ids = store.docs.map(\.id); ids.reverse(); store.reorder(ids)
             check(Store.peek().map(\.id) == ids, "ordine salvato")
             check(Photocopy.pdf([img, img], note: "Prova").count > 1000, "pdf")

@@ -85,9 +85,9 @@ import UserNotifications
         }
     }
 
-    private func write(_ image: UIImage) throws -> String {
-        guard let data = image.jpegData(compressionQuality: 0.88) else { throw CocoaError(.fileWriteUnknown) }
-        let f = UUID().uuidString + ".jpg"
+    private func write(_ image: UIImage, cutout: Bool = false) throws -> String {
+        guard let data = cutout ? image.pngData() : image.jpegData(compressionQuality: 0.88) else { throw CocoaError(.fileWriteUnknown) }
+        let f = UUID().uuidString + (cutout ? ".png" : ".jpg")
         if !Demo.on { try data.write(to: Self.folder.appending(path: f), options: [.atomic, .completeFileProtection]) }
         cache.setObject(image, forKey: f as NSString)
         return f
@@ -97,11 +97,12 @@ import UserNotifications
         var doc = draft.doc
         // Viso e colori si ricalcolano solo se la prima foto è cambiata.
         if let first = draft.pages.first {
-            if first.file == nil || doc.photoTint == nil || doc.pages.first != first.file {
+            if first.file == nil || doc.look != 2 || doc.pages.first != first.file {
                 let d = await Imaging.derive(first.image)
                 doc.photoTint = d.tint
                 doc.portrait = nil
-                if let p = d.portrait { doc.portrait = try write(p) }
+                if let p = d.portrait { doc.portrait = try write(p, cutout: true) }
+                doc.look = 2
             }
         } else { doc.photoTint = nil; doc.portrait = nil }
         doc.title = doc.title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -132,18 +133,21 @@ import UserNotifications
         try? commit(new)
     }
 
-    /// I documenti salvati con la 1.0 non hanno viso e colori: li aggiungiamo adesso, senza toccare le foto.
+    /// I documenti salvati con versioni vecchie non hanno il viso scontornato: lo aggiungiamo adesso, senza toccare le foto.
     func upgrade() async {
         guard loaded, !Demo.on else { return }
-        for doc in docs where doc.photoTint == nil && !doc.pages.isEmpty {
+        for doc in docs where doc.look != 2 && !doc.pages.isEmpty {
             guard let img = image(doc.pages[0]) else { continue }
             let d = await Imaging.derive(img)
-            guard let i = docs.firstIndex(where: { $0.id == doc.id }), docs[i].photoTint == nil,
+            guard let i = docs.firstIndex(where: { $0.id == doc.id }), docs[i].look != 2,
                   docs[i].pages.first == doc.pages[0] else { continue }
             var new = docs
             new[i].photoTint = d.tint
-            if let p = d.portrait { new[i].portrait = try? write(p) }
+            let old = new[i].portrait
+            new[i].portrait = d.portrait.flatMap { try? write($0, cutout: true) }
+            new[i].look = 2
             withAnimation(.smooth(duration: 0.6)) { try? commit(new) }
+            if let old, docs.first(where: { $0.id == doc.id })?.portrait != old { erase([old]) }
         }
     }
 

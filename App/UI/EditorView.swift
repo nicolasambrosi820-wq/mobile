@@ -232,10 +232,9 @@ struct EditorView: View {
 
     private var colorRow: some View {
         HStack(spacing: 0) {
-            if let p = draft.doc.photoTint, p.count == 2 { swatch(Tint(p[0], p[1]), on: draft.doc.tint == nil, name: "Dalla foto", auto: true) { draft.doc.tint = nil } }
+            if let p = draft.doc.photoTint, p.count == 2 { swatch(Tint(p[0], p[1]), on: draft.doc.tint == Tint.fromPhoto, name: "Dalla foto", auto: true) { draft.doc.tint = Tint.fromPhoto } }
             ForEach(Tint.all.indices, id: \.self) { i in
-                let auto = draft.doc.photoTint?.count == 2
-                swatch(Tint.all[i], on: draft.doc.tint == i || (draft.doc.tint == nil && !auto && draft.doc.kind.tint == i), name: "Colore \(i + 1)") { draft.doc.tint = i }
+                swatch(Tint.all[i], on: draft.doc.tint == i || (draft.doc.tint == nil && draft.doc.kind.tint == i), name: "Colore \(i + 1)") { draft.doc.tint = i }
             }
         }
         .frame(minHeight: 52)

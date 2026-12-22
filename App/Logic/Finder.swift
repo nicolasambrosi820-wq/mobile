@@ -151,4 +151,152 @@ enum Finder {
         guard let o = f.outputImage, let out = CIContext().createCGImage(o, from: CGRect(x: 0, y: 0, width: w, height: h)) else { return flat }
         return out
     }
+
+    // MARK: persona scontornata
+
+    private static func bitmap(_ w: Int, _ h: Int) -> CGContext? {
+        CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    }
+
+    /// Maschera (0...1) riportata alla misura w x h.
+    private static func grid(_ b: CVPixelBuffer, _ w: Int, _ h: Int) -> [Float] {
+        CVPixelBufferLockBaseAddress(b, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(b, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(b) else { return [] }
+        let bw = CVPixelBufferGetWidth(b), bh = CVPixelBufferGetHeight(b), row = CVPixelBufferGetBytesPerRow(b)
+        let isFloat = CVPixelBufferGetPixelFormatType(b) == kCVPixelFormatType_OneComponent32Float
+        func at(_ x: Int, _ y: Int) -> Float {
+            let line = base + y * row
+            if isFloat { return line.assumingMemoryBound(to: Float.self)[x] }
+            return Float(line.assumingMemoryBound(to: UInt8.self)[x]) / 255
+        }
+        var out = [Float](repeating: 0, count: w * h)
+        for y in 0..<h {
+            let fy: Float = max(0, min(Float(bh - 1), (Float(y) + 0.5) * Float(bh) / Float(h) - 0.5))
+            let y0 = Int(fy), y1 = min(bh - 1, y0 + 1), ty: Float = fy - Float(y0)
+            for x in 0..<w {
+                let fx: Float = max(0, min(Float(bw - 1), (Float(x) + 0.5) * Float(bw) / Float(w) - 0.5))
+                let x0 = Int(fx), x1 = min(bw - 1, x0 + 1), tx: Float = fx - Float(x0)
+                let up: Float = at(x0, y0) * (1 - tx) + at(x1, y0) * tx
+                let dn: Float = at(x0, y1) * (1 - tx) + at(x1, y1) * tx
+                out[y * w + x] = up * (1 - ty) + dn * ty
+            }
+        }
+        return out
+    }
+
+    /// Passata orizzontale e verticale: minimo (stringe il bordo) o media (lo ammorbidisce).
+    private static func pass(_ a: [Float], _ w: Int, _ h: Int, _ r: Int, erode: Bool) -> [Float] {
+        guard r > 0 else { return a }
+        var src = a
+        for vertical in [false, true] {
+            var dst = src
+            for y in 0..<h {
+                for x in 0..<w {
+                    var v: Float = erode ? 1 : 0
+                    for d in -r...r {
+                        let xx = vertical ? x : min(w - 1, max(0, x + d)), yy = vertical ? min(h - 1, max(0, y + d)) : y
+                        let s = src[yy * w + xx]
+                        if erode { v = min(v, s) } else { v += s }
+                    }
+                    dst[y * w + x] = erode ? v : v / Float(2 * r + 1)
+                }
+            }
+            src = dst
+        }
+        return src
+    }
+
+    /// La persona della foto tessera: senza sfondo, in bianco e nero, con il contrasto sistemato.
+    static func person(_ cg: CGImage) -> CGImage? {
+        let faces = VNDetectFaceRectanglesRequest()
+        try? VNImageRequestHandler(cgImage: cg).perform([faces])
+        let W = CGFloat(cg.width), H = CGFloat(cg.height)
+        guard let big = faces.results?.max(by: { $0.boundingBox.width < $1.boundingBox.width })?.boundingBox, big.height * H > 50 else { return nil }
+        let face = CGRect(x: big.minX * W, y: (1 - big.maxY) * H, width: big.width * W, height: big.height * H)
+        let side = max(face.width, face.height)
+        let area = CGRect(x: face.midX - side * 1.05, y: face.midY - side * 1.12, width: side * 2.1, height: side * 2.24)
+            .intersection(CGRect(x: 0, y: 0, width: W, height: H)).integral
+        guard let part = cg.cropping(to: area) else { return nil }
+        let k: CGFloat = 1000 / area.height
+        let w = Int(area.width * k), h = 1000
+        guard w > 50, let ctx = bitmap(w, h) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(part, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let img = ctx.makeImage() else { return nil }
+        let fx = Int((face.midX - area.minX) * k), fy = Int((face.midY - area.minY) * k), fr = Int(side * k * 0.25)
+
+        var masks: [[Float]] = []
+        let handler = VNImageRequestHandler(cgImage: img)
+        let subject = VNGenerateForegroundInstanceMaskRequest()
+        if (try? handler.perform([subject])) != nil, let o = subject.results?.first {
+            // Solo il soggetto che contiene il viso, non scritte o stemmi.
+            let m = o.instanceMask
+            CVPixelBufferLockBaseAddress(m, .readOnly)
+            var label = 0
+            if let base = CVPixelBufferGetBaseAddress(m) {
+                let mx = min(CVPixelBufferGetWidth(m) - 1, max(0, fx * CVPixelBufferGetWidth(m) / w))
+                let my = min(CVPixelBufferGetHeight(m) - 1, max(0, fy * CVPixelBufferGetHeight(m) / h))
+                label = Int((base + my * CVPixelBufferGetBytesPerRow(m)).assumingMemoryBound(to: UInt8.self)[mx])
+            }
+            CVPixelBufferUnlockBaseAddress(m, .readOnly)
+            if label > 0, let b = try? o.generateScaledMaskForImage(forInstances: IndexSet(integer: label), from: handler) { masks.append(grid(b, w, h)) }
+        }
+        let people = VNGeneratePersonSegmentationRequest()
+        people.qualityLevel = .accurate
+        people.outputPixelFormat = kCVPixelFormatType_OneComponent8
+        if (try? handler.perform([people])) != nil, let b = people.results?.first?.pixelBuffer { masks.append(grid(b, w, h)) }
+
+        func mean(_ m: [Float], _ xs: Range<Int>, _ ys: Range<Int>) -> Float {
+            var s: Float = 0, n: Float = 0
+            for y in ys.clamped(to: 0..<h) { for x in xs.clamped(to: 0..<w) { s += m[y * w + x]; n += 1 } }
+            return n > 0 ? s / n : 0
+        }
+        func score(_ m: [Float]) -> Float {
+            let inside = mean(m, (fx - fr)..<(fx + fr), (fy - fr)..<(fy + fr))
+            let corners = mean(m, 0..<(w / 8), 0..<(h / 6)) + mean(m, (w - w / 8)..<w, 0..<(h / 6))
+            return inside - corners
+        }
+        guard let best = masks.filter({ $0.count == w * h }).max(by: { score($0) < score($1) }), score(best) > 0.6 else { return nil }
+        var alpha = best.map { (v: Float) -> Float in min(1, max(0, (v - 0.4) / 0.4)) }
+        alpha = pass(alpha, w, h, 3, erode: true)   // via l'alone chiaro
+        alpha = pass(alpha, w, h, 2, erode: false)
+
+        // La trama stampata sul documento si attenua un po'.
+        let soft = CIFilter.noiseReduction()
+        soft.inputImage = CIImage(cgImage: img); soft.noiseLevel = 0.04; soft.sharpness = 0.5
+        let smooth = soft.outputImage.flatMap { CIContext().createCGImage($0, from: CGRect(x: 0, y: 0, width: w, height: h)) } ?? img
+        ctx.clear(CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.draw(smooth, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let raw = ctx.data else { return nil }
+        let px = raw.bindMemory(to: UInt8.self, capacity: w * h * 4)
+        var gray = [Float](repeating: 0, count: w * h)
+        var histogram = [Int](repeating: 0, count: 256)
+        for i in 0..<(w * h) {
+            let l: Float = Float(px[i * 4]) * 0.3 + Float(px[i * 4 + 1]) * 0.59 + Float(px[i * 4 + 2]) * 0.11
+            gray[i] = l
+            if alpha[i] > 0.8 { histogram[min(255, Int(l))] += 1 }
+        }
+        let total = histogram.reduce(0, +)
+        guard total > w * h / 12 else { return nil }
+        var lo = 0, hi = 255, acc = 0
+        while lo < 254 { acc += histogram[lo]; if acc > total / 100 { break }; lo += 1 }
+        acc = 0
+        while hi > lo + 1 { acc += histogram[hi]; if acc > total / 100 { break }; hi -= 1 }
+        var top = h, bottom = 0, left = w, right = 0
+        for y in 0..<h {
+            for x in 0..<w {
+                let i = y * w + x, a = alpha[i]
+                if a > 0.5 { top = min(top, y); bottom = max(bottom, y); left = min(left, x); right = max(right, x) }
+                let g: Float = min(1, max(0, (gray[i] - Float(lo)) / Float(hi - lo)))
+                let curve: Float = (g * g * (3 - 2 * g) * 0.3 + g * 0.7) * 0.9 + 0.03
+                let v = UInt8(max(0, min(255, curve * a * 255)))
+                px[i * 4] = v; px[i * 4 + 1] = v; px[i * 4 + 2] = v; px[i * 4 + 3] = UInt8(a * 255)
+            }
+        }
+        guard bottom - top > h / 3, right > left, let out = ctx.makeImage() else { return nil }
+        let cut = max(1, Int(CGFloat(bottom - top) * 0.975))
+        return out.cropping(to: CGRect(x: left, y: top, width: right - left + 1, height: cut))
+    }
 }

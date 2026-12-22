@@ -79,6 +79,8 @@ struct Doc: Identifiable, Codable, Equatable {
     var photoTint: [UInt32]?
     var validFrom: Date?
     var route: String?
+    /// Versione del viso ritagliato: 2 = scontornato.
+    var look: Int?
 
     /// Tutti i file che appartengono al documento.
     var files: [String] { pages + (portrait.map { [$0] } ?? []) }
@@ -137,5 +139,31 @@ struct Doc: Identifiable, Codable, Equatable {
         guard let f = validFrom, let e = expiry, e > f else { return nil }
         let total = e.timeIntervalSince(f) + 86400
         return min(1, max(0, e.timeIntervalSince(Calendar.current.startOfDay(for: .now)) + 86400) / total)
+    }
+
+    var firstName: String { holder.split(separator: " ").first.map(String.init) ?? "" }
+    var lastDigits: String { String(number.filter(\.isNumber).suffix(4)) }
+
+    /// Il protagonista della carta aperta.
+    enum Hero: Equatable { case person, days, code, word(String), symbol }
+    var hero: Hero {
+        if kind.isTicket, expiry != nil { return .days }
+        if [.health, .loyalty, .transit].contains(kind), barcode != nil { return .code }
+        if portrait != nil, kind.hasFace { return .person }
+        if kind == .payment, lastDigits.count == 4 { return .word(lastDigits) }
+        if barcode != nil, pages.isEmpty { return .code }
+        return .symbol
+    }
+    var heroName: String {
+        switch hero { case .code: "Codice"; default: "Carta" }
+    }
+    /// Scritta gigante sullo sfondo.
+    var ghost: String {
+        switch hero {
+        case .person: return firstName
+        case .days: return String(max(0, daysLeft ?? 0))
+        case .word(let w): return w
+        case .code, .symbol: return ""
+        }
     }
 }

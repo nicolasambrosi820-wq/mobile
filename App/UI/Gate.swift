@@ -20,7 +20,7 @@ import SwiftUI
         guard window == nil else { return }
         let w = UIWindow(windowScene: scene)
         w.windowLevel = .alert + 1
-        let host = UIHostingController(rootView: LockView())
+        let host = UIHostingController(rootView: LockView().preferredColorScheme(.dark))
         host.view.backgroundColor = .clear
         w.rootViewController = host
         w.isHidden = false
@@ -98,7 +98,7 @@ struct LockView: View {
     private var gate: Gate { .shared }
     var body: some View {
         ZStack {
-            Backdrop(tint: Tint.all[0])
+            Backdrop()
             Color.clear.ignoresSafeArea()
             GeometryReader { g in
                 PocketMark().frame(width: 96, height: 96).position(x: g.size.width / 2, y: g.size.height / 2)

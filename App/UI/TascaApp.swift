@@ -8,6 +8,7 @@ import SwiftUI
                 .environment(Store.shared)
                 .environment(Router.shared)
                 .background(SceneReader())
+                .preferredColorScheme(.dark)
         }
     }
 }

@@ -9,10 +9,11 @@ struct HomeView: View {
     private final class ScrollBox { var y: CGFloat = 0 }
     @State private var scroll = ScrollBox()
     @State private var selected: UUID?
-    /// Mezzi giri fatti dalla carta aperta; "parked" ricorda dove si è fermata ognuna, così si richiude dal lato più corto.
-    @State private var turns = 0
-    @State private var parked: [UUID: Int] = [:]
+    /// Lato mostrato dalla carta aperta: 0 è quello digitale.
+    @State private var side = 0
     @State private var drag: CGFloat = 0
+    /// Resta davanti alle altre finché non è tornata al suo posto.
+    @State private var front: UUID?
     @State private var dealt = false
     @State private var pocketGone = false
     @State private var lifted: UUID?
@@ -55,7 +56,7 @@ struct HomeView: View {
     var body: some View {
         presented
             .sensoryFeedback(.impact(weight: .light), trigger: selected)
-            .sensoryFeedback(.selection, trigger: turns)
+            .sensoryFeedback(.selection, trigger: side)
             .sensoryFeedback(.impact(weight: .medium), trigger: lifted) { $1 != nil }
             .sensoryFeedback(.selection, trigger: order) { _, _ in lifted != nil }
             .onChange(of: Gate.shared.locked) { _, now in
@@ -95,129 +96,107 @@ struct HomeView: View {
 
     @ViewBuilder private func sheetView(_ s: Sheet) -> some View {
         switch s {
-        case .edit(let d): EditorView(draft: d) { parked[d.doc.id] = nil; turns = 0 } removed: { close() }
+        case .edit(let d): EditorView(draft: d) { side = 0 } removed: { close() }
         case .share(let doc): ShareSheet(doc: doc)
         case .settings: SettingsView()
         }
     }
 
     private var stack: some View {
-        NavigationStack {
-            GeometryReader { geo in
-                let top = geo.frame(in: .global).minY
-                table(geo.size, bottom: geo.safeAreaInsets.bottom, middle: (geo.size.height + geo.safeAreaInsets.bottom - top) / 2)
-            }
-                .background { Backdrop(tint: backdropTint) }
-                .overlay(alignment: .bottom) { bar }
-                .navigationTitle(selected == nil ? "Tasca" : "")
-                .toolbarTitleDisplayMode(.inlineLarge)
-                .toolbar {
-                    if selected != nil {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("Chiudi", systemImage: "xmark") { close() }
-                        }
-                    }
+        GeometryReader { geo in
+            let full = CGSize(width: geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing,
+                              height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
+            ZStack(alignment: .top) {
+                Backdrop()
+                pile(full, geo.safeAreaInsets)
+                if !pocketGone, selected == nil, !store.docs.isEmpty { pocket.offset(y: full.height / 2 - 48) }
+                if store.loaded, store.docs.isEmpty { empty.frame(width: full.width, height: full.height) }
+                if selected == nil {
+                    homeControls
+                        .padding(.bottom, max(12, geo.safeAreaInsets.bottom))
+                        .frame(width: full.width, height: full.height, alignment: .bottom)
+                        .transition(.opacity.combined(with: .offset(y: 40)))
                 }
-        }
-    }
-
-    private var backdropTint: Tint { (current ?? visible.first)?.palette ?? Tint.all[0] }
-
-    /// "middle" è il centro dello schermo visto da qui: lì sta la tasca del blocco.
-    private func table(_ size: CGSize, bottom: CGFloat, middle: CGFloat) -> some View {
-        let w: CGFloat = max(200, min(size.width - 32, 460))
-        let h: CGFloat = w / CardMetrics.ratio
-        return ZStack(alignment: .top) {
-            pile(w: w, h: h, viewport: size.height + bottom, middle: middle)
-            if !pocketGone, selected == nil, !store.docs.isEmpty {
-                PocketMark.Pocket()
-                    .fill(LinearGradient(colors: [Tint.all[0].top, Tint.all[0].bottom], startPoint: .top, endPoint: .bottom))
-                    .overlay { PocketMark.Pocket().stroke(.white.opacity(0.35), lineWidth: 1) }
-                    .frame(width: 96, height: 96)
-                    .offset(y: middle - 48)
-                    .transition(.asymmetric(insertion: .identity, removal: .offset(y: 260).combined(with: .opacity)))
-                    .allowsHitTesting(false)
             }
-            if let doc = current { panel(doc, w: w, h: h) }
-            if store.loaded, store.docs.isEmpty { empty }
+            .frame(width: full.width, height: full.height)
+            .ignoresSafeArea()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .statusBarHidden(false)
     }
 
-    private func panel(_ doc: Doc, w: CGFloat, h: CGFloat) -> some View {
-        let enter: AnyTransition = .opacity.combined(with: .offset(y: 60)).animation(.smooth(duration: 0.42).delay(0.12))
-        let leave: AnyTransition = .opacity.animation(.easeOut(duration: 0.14))
-        let pulled = Double(max(CGFloat(0), drag))
-        let fade: Double = 1.0 - min(1.0, pulled / 160.0)
-        return DetailPanel(doc: doc, side: doc.faceIndex(turns)) { i in turns += i - doc.faceIndex(turns) }
-            .frame(width: w)
-            .padding(.top, h + 26)
-            .offset(y: drag)
-            .opacity(fade)
-            .transition(.asymmetric(insertion: enter, removal: leave))
+    private var pocket: some View {
+        PocketMark.Pocket()
+            .fill(LinearGradient(colors: [Tint.all[0].top, Tint.all[0].bottom], startPoint: .top, endPoint: .bottom))
+            .overlay { PocketMark.Pocket().stroke(.white.opacity(0.35), lineWidth: 1) }
+            .frame(width: 96, height: 96)
+            .transition(.asymmetric(insertion: .identity, removal: .offset(y: 260).combined(with: .opacity)))
+            .allowsHitTesting(false)
     }
 
     // MARK: la pila
 
-    private func pile(w: CGFloat, h: CGFloat, viewport: CGFloat, middle: CGFloat) -> some View {
+    private func pile(_ screen: CGSize, _ insets: EdgeInsets) -> some View {
         let docs = visible
-        let step: CGFloat = docs.count <= 2 ? h + 16 : 76
-        let tall: CGFloat = docs.isEmpty ? 0 : CGFloat(docs.count - 1) * step + h
+        let w: CGFloat = min(screen.width - 28, 480)
+        let h: CGFloat = CardMetrics.closed
+        let base: CGFloat = insets.top + 92
+        let step: CGFloat = docs.count <= 2 ? h + 44 : 108
+        let tall: CGFloat = base + (docs.isEmpty ? 0 : CGFloat(docs.count - 1) * step + h) + 130
         return ScrollView {
             ZStack(alignment: .top) {
+                Text("Tasca").font(.system(size: 36, weight: .bold)).tracking(-0.9)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 24)
+                    .offset(y: insets.top + 14)
+                    .opacity(selected == nil && dealt || store.docs.isEmpty ? 1 : 0)
+                    .animation(.smooth(duration: 0.3), value: dealt)
+                    .accessibilityAddTraits(.isHeader)
                 ForEach(Array(docs.enumerated()), id: \.element.id) { i, doc in
                     let mine = doc.id == selected
                     let held = doc.id == lifted
                     let inPocket = !dealt && selected == nil
                     let stagger: Double = Double(min(i, 10))
-                    card(doc, mine: mine, w: w, h: h, step: step)
-                        .scaleEffect(inPocket ? 0.2 : held ? 1.04 : 1)
-                        .offset(y: inPocket ? scroll.y + middle - 8 - h / 2 : held ? CGFloat(liftFrom) * step + liftY : y(i, mine: mine, step: step, viewport: viewport))
+                    let rest: CGFloat = base + CGFloat(i) * step
+                    let spot: CGFloat = inPocket ? scroll.y + (screen.height - h) / 2
+                        : held ? base + CGFloat(liftFrom) * step + liftY
+                        : mine ? scroll.y + (drag > 0 ? drag * 0.7 : drag / 6) : rest
+                    card(doc, mine: mine, step: step, screen: screen, insets: insets)
+                        .frame(width: mine ? screen.width : w, height: mine ? screen.height : h)
+                        .scaleEffect(inPocket ? 0.2 : held ? 1.03 : mine ? 1 - min(0.12, max(0, drag) / 1600) : 1)
+                        .offset(y: spot)
                         .animation(held ? nil : .spring(response: 0.36, dampingFraction: 0.8), value: i)
-                        .animation(.spring(response: 0.52, dampingFraction: 0.84).delay(mine ? 0 : stagger * 0.018), value: selected)
                         .animation(inPocket ? nil : .spring(response: 0.62, dampingFraction: 0.78).delay(stagger * 0.055), value: dealt)
-                        .zIndex(held ? 100 : Double(i))
+                        .zIndex(held || mine ? 100 : front == doc.id ? 99 : Double(i))
                         .transition(.scale(scale: 0.9).combined(with: .opacity))
                 }
             }
             .frame(maxWidth: .infinity, minHeight: tall, alignment: .top)
-            .padding(.top, 8)
-            .padding(.bottom, 110)
             .animation(.spring(response: 0.5, dampingFraction: 0.85), value: docs.count)
         }
         .scrollIndicators(.hidden)
         .scrollDisabled(selected != nil || lifted != nil)
         .scrollClipDisabled()
         .scrollDismissesKeyboard(.interactively)
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in
+        .ignoresSafeArea()
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, v in
             if selected == nil { scroll.y = v }
         }
     }
 
-    private func card(_ doc: Doc, mine: Bool, w: CGFloat, h: CGFloat, step: CGFloat) -> some View {
-        let half: Int = mine ? turns : parked[doc.id] ?? 0
-        let flip: Animation = calm ? .smooth(duration: 0.2) : .spring(response: 0.58, dampingFraction: 0.82)
-        let pulled = Double(max(CGFloat(0), drag))
-        let shrink: Double = mine ? 1.0 - min(0.08, pulled / 2400.0) : 1.0
-        return FlipCard(doc: doc, angle: 180 * Double(half))
-            .animation(flip, value: half)
-            .frame(width: w, height: h)
-            .shadow(color: .black.opacity(lifted == doc.id ? 0.45 : 0.28), radius: lifted == doc.id ? 24 : 14, y: mine || lifted == doc.id ? 12 : -2)
-            .matchedTransitionSource(id: doc.id, in: zoom) { $0.clipShape(.rect(cornerRadius: CardMetrics.radius)) }
+    private func card(_ doc: Doc, mine: Bool, step: CGFloat, screen: CGSize, insets: EdgeInsets) -> some View {
+        PassView(doc: doc, open: mine, screen: screen, insets: insets, side: mine ? side : 0, glass: glass,
+                 pick: { i in withAnimation(.spring(response: 0.48, dampingFraction: 0.84)) { side = i } },
+                 close: { close() },
+                 show: { if !doc.sides.isEmpty { cover = .present(doc, doc.presentIndex(side)) } },
+                 share: { share(doc) }, edit: { edit(doc) })
+            .clipShape(.rect(cornerRadius: mine && drag > 0 ? 48 : 0, style: .continuous).inset(by: mine ? 0 : -140))
+            .matchedTransitionSource(id: doc.id, in: zoom)
             .contentShape(.rect)
             .onTapGesture { tap(doc) }
             .gesture(pull, isEnabled: mine)
             .gesture(HoldDrag(enabled: selected == nil && !searching && store.docs.count > 1,
                               began: { lift(doc) }, moved: { move($0, step: step) }, ended: { drop() }))
-            .accessibilityAddTraits(.isButton)
             .accessibilityAction { tap(doc) }
-            .scaleEffect(shrink)
-    }
-
-    private func y(_ i: Int, mine: Bool, step: CGFloat, viewport: CGFloat) -> CGFloat {
-        guard selected != nil else { return CGFloat(i) * step }
-        if mine { return scroll.y + (drag > 0 ? drag : drag / 5) }
-        return scroll.y + viewport + 40 + CGFloat(i) * 12
     }
 
     // MARK: ordine a mano
@@ -245,36 +224,32 @@ struct HomeView: View {
     }
 
     private var pull: some Gesture {
-        DragGesture(minimumDistance: 14)
+        DragGesture(minimumDistance: 16)
             .onChanged { g in if abs(g.translation.height) > abs(g.translation.width) || drag != 0 { drag = g.translation.height } }
             .onEnded { g in
                 let t = g.translation
                 if drag != 0 {
-                    if t.height > 110 || g.predictedEndTranslation.height > 320 { close() }
+                    if t.height > 120 || g.predictedEndTranslation.height > 340 { close() }
                     else { withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { drag = 0 } }
-                } else if abs(t.width) > 40, let doc = current { turn(doc, t.width < 0 ? 1 : -1) }
+                } else if abs(t.width) > 40, let doc = current {
+                    let to = min(doc.faces - 1, max(0, side + (t.width < 0 ? 1 : -1)))
+                    withAnimation(.spring(response: 0.48, dampingFraction: 0.84)) { side = to }
+                }
             }
     }
 
     private func tap(_ doc: Doc) {
-        if selected == doc.id { turn(doc, 1); return }
         guard selected == nil, lifted == nil, dealt else { return }
         typing = false
-        turns = parked[doc.id] ?? 0
-        withAnimation(.smooth(duration: 0.4)) { selected = doc.id }
-    }
-
-    private func turn(_ doc: Doc, _ by: Int) {
-        if doc.faces > 1 { turns += by }
+        side = 0
+        front = doc.id
+        withAnimation(calm ? .smooth(duration: 0.25) : .spring(response: 0.56, dampingFraction: 0.86)) { selected = doc.id }
     }
 
     private func close() {
-        if let doc = current {
-            // Torna alla faccia digitale girando dalla parte più vicina.
-            let i = doc.faceIndex(turns)
-            parked[doc.id] = i * 2 > doc.faces ? turns + doc.faces - i : turns - i
+        withAnimation(calm ? .smooth(duration: 0.25) : .spring(response: 0.52, dampingFraction: 0.86)) { selected = nil; drag = 0 } completion: {
+            if selected == nil { front = nil; side = 0 }
         }
-        withAnimation(.smooth(duration: 0.4)) { selected = nil; drag = 0 }
     }
 
     /// Le carte escono dalla tasca e vanno al loro posto.
@@ -304,28 +279,11 @@ struct HomeView: View {
 
     // MARK: barra in basso
 
-    private var bar: some View {
+    private var homeControls: some View {
         GlassEffectContainer(spacing: 14) {
-            HStack(spacing: 14) {
-                if let doc = current { detailBar(doc) } else if searching { searchBar } else { homeBar }
-            }
-            .padding(.horizontal, 16)
+            HStack(spacing: 14) { if searching { searchBar } else { homeBar } }.padding(.horizontal, 16)
         }
-        .padding(.bottom, 8)
         .opacity(store.loaded ? 1 : 0)
-    }
-
-    @ViewBuilder private func detailBar(_ doc: Doc) -> some View {
-        round("square.and.arrow.up", "Condividi", id: "left") { share(doc) }
-            .disabled(doc.pages.isEmpty)
-        Button { cover = .present(doc, max(0, doc.faceIndex(turns) - 1)) } label: {
-            Text("Mostra").font(.headline).foregroundStyle(.white).frame(width: 150, height: 56)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.tint(doc.palette.top).interactive(), in: .capsule)
-        .glassEffectID("main", in: glass)
-        .disabled(doc.sides.isEmpty)
-        round("slider.horizontal.3", "Modifica", id: "right") { edit(doc) }
     }
 
     @ViewBuilder private var searchBar: some View {
@@ -349,7 +307,7 @@ struct HomeView: View {
             typing = true
         }
         Menu { addMenu } label: {
-            Label("Aggiungi", systemImage: "plus").font(.headline).frame(width: 150, height: 56).contentShape(.capsule)
+            Label("Aggiungi", systemImage: "plus").font(.headline).frame(width: 170, height: 56).contentShape(.capsule)
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .capsule)
@@ -461,7 +419,7 @@ struct HomeView: View {
         if !Gate.shared.locked { deal() }
         if let id = router.open, let doc = store.docs.first(where: { $0.id == id }) {
             router.open = nil
-            cover = nil; sheet = nil; turns = parked[doc.id] ?? 0
+            cover = nil; sheet = nil; front = doc.id; side = 0
             withAnimation(.smooth(duration: 0.4)) { selected = doc.id; drag = 0 }
         }
         demo()
@@ -475,7 +433,7 @@ struct HomeView: View {
             try? await Task.sleep(for: .seconds(1.5))
             switch Demo.shot {
             case "detail": tap(docs[0])
-            case "code": tap(docs[1]); try? await Task.sleep(for: .seconds(1)); turns = 3
+            case "code": tap(docs[1]); try? await Task.sleep(for: .seconds(1)); side = 1
             case "lifted": lift(docs[4]); move(-190, step: 76)
             case "present": tap(docs[0]); try? await Task.sleep(for: .seconds(1)); cover = .present(docs[0], 0)
             case "barcode": tap(docs[1]); try? await Task.sleep(for: .seconds(1)); cover = .present(docs[1], 2)
@@ -487,7 +445,7 @@ struct HomeView: View {
             case "settings": sheet = .settings
             case "bus": tap(docs[5])
             case "tour":
-                tap(docs[2]); try? await Task.sleep(for: .seconds(1.6)); turn(docs[2], 1)
+                tap(docs[2]); try? await Task.sleep(for: .seconds(1.6)); withAnimation(.spring) { side = 1 }
                 try? await Task.sleep(for: .seconds(1.2)); close()
                 try? await Task.sleep(for: .seconds(1.2)); lift(docs[4])
                 for k in 1...24 { move(CGFloat(k) * -10, step: 76); try? await Task.sleep(for: .milliseconds(40)) }
@@ -524,93 +482,5 @@ struct HoldDrag: UIGestureRecognizerRepresentable {
         case .ended, .cancelled, .failed: ended()
         default: break
         }
-    }
-}
-
-// MARK: dettaglio
-
-struct DetailPanel: View {
-    let doc: Doc
-    let side: Int
-    let pick: (Int) -> Void
-    @State private var copied: String?
-
-    private var rows: [(String, String, String)] {
-        var r: [(String, String, String)] = []
-        if !doc.holder.isEmpty { r.append(("Intestatario", doc.holder, doc.holder)) }
-        if !doc.number.isEmpty { r.append(("Numero", doc.maskedNumber, doc.number)) }
-        if !doc.taxCode.isEmpty { r.append(("Codice fiscale", doc.taxCode, doc.taxCode)) }
-        if let v = doc.route, !v.isEmpty { r.append(("Tratta", v, v)) }
-        if let e = doc.validFrom {
-            let s = e.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "it")))
-            r.append(("Valido dal", s, s))
-        }
-        if let e = doc.expiry {
-            let s = e.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "it")))
-            r.append((doc.daysLeft ?? 0 < 0 ? "Scaduta il" : "Scade il", s, s))
-        }
-        if !doc.notes.isEmpty { r.append(("Note", doc.notes, doc.notes)) }
-        return r
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                if doc.faces > 1 {
-                    HStack(spacing: 22) {
-                        ForEach(0..<doc.faces, id: \.self) { i in
-                            Button { pick(i) } label: {
-                                Text(doc.faceName(i)).font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(i == side ? .primary : .secondary)
-                                    .frame(minHeight: 32)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(i == side ? .isSelected : [])
-                        }
-                    }
-                    .animation(.smooth(duration: 0.25), value: side)
-                }
-                if !rows.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
-                            if i > 0 { Divider().padding(.leading, 20) }
-                            row(r)
-                        }
-                    }
-                    .padding(.vertical, 6)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 28))
-                }
-            }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 100)
-        }
-        .padding(.horizontal, -24)
-        .scrollIndicators(.hidden)
-        .scrollBounceBehavior(.basedOnSize)
-        .sensoryFeedback(.success, trigger: copied) { $1 != nil }
-    }
-
-    private func row(_ r: (String, String, String)) -> some View {
-        Button {
-            UIPasteboard.general.setItems([[UIPasteboard.typeAutomatic: r.2]], options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(120)])
-            withAnimation(.snappy) { copied = r.0 }
-            Task { try? await Task.sleep(for: .seconds(1.4)); if copied == r.0 { withAnimation(.smooth) { copied = nil } } }
-        } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(r.0).font(.footnote).foregroundStyle(.secondary)
-                    Text(r.1).font(.body.weight(.medium)).multilineTextAlignment(.leading)
-                }
-                Spacer()
-                Image(systemName: copied == r.0 ? "checkmark" : "square.on.square")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(copied == r.0 ? .primary : .tertiary)
-                    .contentTransition(.symbolEffect(.replace))
-            }
-            .padding(.horizontal, 20).padding(.vertical, 11)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Copia")
     }
 }
