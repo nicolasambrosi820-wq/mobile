@@ -207,7 +207,7 @@ struct PassView: View {
                 }
             }
             .padding(.horizontal, 14)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { low = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { v in withAnimation(.smooth(duration: 0.25)) { low = v } }
             .padding(.bottom, insets.bottom + 8)
         }
         .frame(width: column)
