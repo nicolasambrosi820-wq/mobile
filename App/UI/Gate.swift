@@ -78,9 +78,10 @@ import SwiftUI
         locked = false
         Store.shared.load()
         Store.shared.warm()
-        Demo.selfTest()
+        Task { await Store.shared.upgrade() }
+        Task { await Demo.selfTest() }
         covered = false
-        UIView.animate(withDuration: 0.38, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) { self.window?.alpha = 0 } completion: { _ in
+        UIView.animate(withDuration: 0.26, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) { self.window?.alpha = 0 } completion: { _ in
             if !self.covered { self.window?.isHidden = true }
         }
     }
@@ -98,10 +99,11 @@ struct LockView: View {
     var body: some View {
         ZStack {
             Backdrop(tint: Tint.all[0])
-            PocketMark()
-                .frame(width: 96, height: 96)
-                .scaleEffect(gate.covered ? 1 : 1.5)
-                .animation(.easeOut(duration: 0.38), value: gate.covered)
+            Color.clear.ignoresSafeArea()
+            GeometryReader { g in
+                PocketMark().frame(width: 96, height: 96).position(x: g.size.width / 2, y: g.size.height / 2)
+            }
+            .ignoresSafeArea()
         }
         .overlay(alignment: .bottom) {
             if let m = gate.message {

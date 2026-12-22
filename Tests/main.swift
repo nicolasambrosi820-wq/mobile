@@ -42,6 +42,15 @@ let pc = TextParser.parse(["4111 1111 1111 1111", "VALID THRU 08/29"], now: now)
 check(pc.kind == .payment && pc.number == "4111 1111 1111 1111" && day(pc.expiry) == "2029-08-31", "pagamento \(pc)")
 check(TextParser.parse(["nato il 10/12/1985"], now: now).expiry == nil, "nascita non è scadenza")
 
+let bus = TextParser.parse(["ATV VERONA", "ABBONAMENTO MENSILE", "TRATTA: SONA - VERONA", "VALIDO DAL 01/12/2026 AL 31/12/2026", "NATO 03/04/2007"], now: now)
+check(bus.kind == .transit && bus.title == "Abbonamento ATV" && day(bus.validFrom) == "2026-12-01" && day(bus.expiry) == "2026-12-31" && bus.route == "Sona - Verona", "autobus \(bus)")
+let bus2 = TextParser.parse(["AZIENDA TRASPORTI VERONA", "ABBONAMENTO", "GENNAIO 2027", "PERCORSO", "ZONA 2", "TESSERA N. 00123456"], now: now)
+check(bus2.kind == .transit && day(bus2.validFrom) == "2027-01-01" && day(bus2.expiry) == "2027-01-31" && bus2.number == "00123456", "autobus mese \(bus2)")
+let bus3 = TextParser.parse(["ATV", "ABBONAMENTO ANNUALE", "dal 1/9/26 al 31/8/27"], now: now)
+check(day(bus3.validFrom) == "2026-09-01" && day(bus3.expiry) == "2027-08-31", "autobus anno corto \(bus3)")
+// Un archivio salvato dalla 1.0 deve aprirsi ancora.
+let old = #"[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","kind":"identity","title":"","holder":"Mario Rossi","number":"CA00000AA","taxCode":"","pages":["a.jpg"],"notes":""}]"#
+check((try? JSONDecoder().decode([Doc].self, from: Data(old.utf8)))?.first?.holder == "Mario Rossi", "archivio della versione 1.0")
 var doc = Doc(); doc.kind = .health; doc.taxCode = "RSSMRA85T10A562S"
 check(doc.barcode?.symbology == .code39, "codice della tessera")
 let sealed = try Backup.seal(BackupContent(docs: [doc], files: ["a.jpg": Data([1, 2, 3])]), password: "però lunga")

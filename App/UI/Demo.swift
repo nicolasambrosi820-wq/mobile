@@ -14,16 +14,24 @@ enum Demo {
         if shot == "empty" { return [] }
         func d(_ s: Int) -> Date { Calendar.current.date(byAdding: .day, value: s, to: .now)! }
         return [
-            Doc(kind: .identity, holder: "Mario Rossi", number: "CA00000AA", taxCode: "RSSMRA85T10A562S", expiry: d(1900), pages: ["id-a", "id-b"]),
+            Doc(kind: .identity, holder: "Mario Rossi", number: "CA00000AA", taxCode: "RSSMRA85T10A562S", expiry: d(1900), pages: ["id-a", "id-b"], portrait: "face", photoTint: [0x4F7FA8, 0x1D3A52]),
             Doc(kind: .health, holder: "Mario Rossi", number: "80380001234567890123", taxCode: "RSSMRA85T10A562S", expiry: d(41), pages: ["ts-a", "ts-b"]),
-            Doc(kind: .license, holder: "Mario Rossi", number: "U1234567A", expiry: d(900), pages: ["pt-a", "pt-b"]),
+            Doc(kind: .license, holder: "Mario Rossi", number: "U1234567A", expiry: d(900), pages: ["pt-a", "pt-b"], portrait: "face", photoTint: [0xA8506E, 0x4C1B30]),
             Doc(kind: .payment, title: "Carta prepagata", holder: "Mario Rossi", number: "4111 1111 1111 1111", expiry: d(500), pages: ["cc-a"]),
             Doc(kind: .loyalty, title: "Supermercato", code: Code(value: "4006381333931", symbology: .ean13)),
-            Doc(kind: .transit, title: "Autobus", holder: "Mario Rossi", code: Code(value: "ESEMPIO-0001", symbology: .qr)),
+            Doc(kind: .transit, title: "Abbonamento ATV", holder: "Mario Rossi", expiry: d(19), pages: ["bus-a"], validFrom: d(-11), route: "Paese - Verona"),
         ]
     }
 
     @MainActor static func image(_ name: String) -> UIImage {
+        if name == "face" {
+            return UIGraphicsImageRenderer(size: CGSize(width: 400, height: 500)).image { c in
+                UIColor(white: 0.82, alpha: 1).setFill(); c.fill(CGRect(x: 0, y: 0, width: 400, height: 500))
+                UIColor(white: 0.5, alpha: 1).setFill()
+                UIBezierPath(ovalIn: CGRect(x: 110, y: 90, width: 180, height: 220)).fill()
+                UIBezierPath(ovalIn: CGRect(x: 30, y: 330, width: 340, height: 340)).fill()
+            }
+        }
         let size = CGSize(width: 1016, height: 640)
         return UIGraphicsImageRenderer(size: size).image { ctx in
             let hue = CGFloat(abs(name.utf8.reduce(0) { $0 + Int($1) }) % 100) / 100
@@ -54,7 +62,7 @@ enum Demo {
     }
 
     /// Prova salvataggio, rilettura dal disco, backup, ripristino ed eliminazione sull'archivio vero (solo simulatore).
-    @MainActor static func selfTest() {
+    @MainActor static func selfTest() async {
         #if DEBUG
         guard ProcessInfo.processInfo.arguments.contains("-selftest") else { return }
         let store = Store.shared
@@ -64,7 +72,7 @@ enum Demo {
             for d in store.docs { store.delete(d) }
             let img = tableShot()
             let doc = Doc(kind: .health, holder: "Mario Rossi", taxCode: "rssmra85t10a562s")
-            try store.save(Draft(doc: doc, pages: [DraftPage(original: img, image: img), DraftPage(original: img, image: img)], isNew: true))
+            try await store.save(Draft(doc: doc, pages: [DraftPage(original: img, image: img), DraftPage(original: img, image: img)], isNew: true))
             let disk = Store.peek()
             check(disk.count == 1 && disk[0].pages.count == 2, "salvato e riletto dal disco")
             check(disk[0].barcode?.value == "RSSMRA85T10A562S", "codice a barre dal codice fiscale")
@@ -72,7 +80,7 @@ enum Demo {
             check(files.allSatisfy { UIImage(contentsOfFile: $0.path) != nil }, "foto leggibili")
             var edited = Draft(doc: disk[0], pages: [DraftPage(file: disk[0].pages[0], original: img, image: img)])
             edited.doc.title = "Cambiata"
-            try store.save(edited)
+            try await store.save(edited)
             check(Store.peek()[0].name == "Cambiata" && !FileManager.default.fileExists(atPath: files[1].path) && FileManager.default.fileExists(atPath: files[0].path), "modifica: tiene la foto giusta, toglie l'altra")
             let sealed = try Backup.seal(store.backupContent(), password: "password di prova")
             store.delete(store.docs[0])
@@ -80,6 +88,19 @@ enum Demo {
             let n = try store.restore(Backup.open(sealed, password: "password di prova"))
             check(n == 1 && FileManager.default.fileExists(atPath: files[0].path) && Store.peek().count == 1, "ripristinato dal backup")
             check(try store.restore(Backup.open(sealed, password: "password di prova")) == 0, "nessun doppione")
+            // Come se arrivasse dalla 1.0: niente colori, poi l'aggiornamento li aggiunge.
+            var v1 = Store.peek(); v1[0].photoTint = nil; v1[0].portrait = nil
+            check(store.testReload(v1) && store.docs[0].photoTint == nil, "archivio 1.0 aperto")
+            await store.upgrade()
+            check(Store.peek()[0].photoTint?.count == 2 && Store.peek()[0].name == "Cambiata", "archivio 1.0 aggiornato")
+            var ids = store.docs.map(\.id); ids.reverse(); store.reorder(ids)
+            check(Store.peek().map(\.id) == ids, "ordine salvato")
+            let cropped = await Imaging.findDocument(img)
+            check(cropped != nil, "ritaglio automatico: \(String(describing: cropped))")
+            let r = await Imaging.read(img)
+            check(TextParser.parse(r.lines).taxCode == "RSSMRA85T10A562S", "lettura: \(r.lines)")
+            let clean = await Imaging.clean(img)
+            check(clean.size == img.size, "pulizia foto")
             check(Photocopy.pdf([img, img], note: "Prova").count > 1000, "pdf")
         } catch { check(false, "\(error)") }
         try? log.joined(separator: "\n").write(to: URL.documentsDirectory.appending(path: "selftest.txt"), atomically: true, encoding: .utf8)

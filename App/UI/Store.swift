@@ -55,7 +55,7 @@ import UserNotifications
     /// Prepara le foto in anticipo, così la carta si gira senza scatti.
     func warm() {
         guard !Demo.on else { return }
-        let files = docs.prefix(8).flatMap { $0.pages.prefix(2) }
+        let files = docs.prefix(8).flatMap { $0.files.prefix(3) }
         let cache = cache
         Task.detached(priority: .utility) {
             for f in files where cache.object(forKey: f as NSString) == nil {
@@ -85,44 +85,81 @@ import UserNotifications
         }
     }
 
-    func save(_ draft: Draft) throws {
+    private func write(_ image: UIImage) throws -> String {
+        guard let data = image.jpegData(compressionQuality: 0.88) else { throw CocoaError(.fileWriteUnknown) }
+        let f = UUID().uuidString + ".jpg"
+        if !Demo.on { try data.write(to: Self.folder.appending(path: f), options: [.atomic, .completeFileProtection]) }
+        cache.setObject(image, forKey: f as NSString)
+        return f
+    }
+
+    func save(_ draft: Draft) async throws {
         var doc = draft.doc
+        // Viso e colori si ricalcolano solo se la prima foto è cambiata.
+        if let first = draft.pages.first {
+            if first.file == nil || doc.photoTint == nil || doc.pages.first != first.file {
+                let d = await Imaging.derive(first.image)
+                doc.photoTint = d.tint
+                doc.portrait = nil
+                if let p = d.portrait { doc.portrait = try write(p) }
+            }
+        } else { doc.photoTint = nil; doc.portrait = nil }
         doc.title = doc.title.trimmingCharacters(in: .whitespacesAndNewlines)
         doc.taxCode = doc.taxCode.uppercased().filter { !$0.isWhitespace }
         var files: [String] = []
         for page in draft.pages {
             if let f = page.file { files.append(f); continue }
-            guard let data = page.image.jpegData(compressionQuality: 0.88) else { throw CocoaError(.fileWriteUnknown) }
-            let f = UUID().uuidString + ".jpg"
-            try data.write(to: Self.folder.appending(path: f), options: [.atomic, .completeFileProtection])
-            cache.setObject(page.image, forKey: f as NSString)
-            files.append(f)
+            files.append(try write(page.image))
         }
         doc.pages = files
         var new = docs
         var old: [String] = []
-        if let i = new.firstIndex(where: { $0.id == doc.id }) { old = new[i].pages; new[i] = doc }
+        if let i = new.firstIndex(where: { $0.id == doc.id }) { old = new[i].files; new[i] = doc }
         else { new.insert(doc, at: 0) }
-        try commit(new)
-        erase(Set(old).subtracting(files))
+        try withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { try commit(new) }
+        erase(Set(old).subtracting(doc.files))
     }
 
     func delete(_ doc: Doc) {
-        do { try commit(docs.filter { $0.id != doc.id }); erase(doc.pages) }
+        do { try commit(docs.filter { $0.id != doc.id }); erase(doc.files) }
         catch { problem = "Non sono riuscito a eliminare il documento." }
     }
 
-    func moveToTop(_ doc: Doc) {
-        var new = docs.filter { $0.id != doc.id }
-        new.insert(doc, at: 0)
+    func reorder(_ ids: [UUID]) {
+        let by = Dictionary(uniqueKeysWithValues: docs.map { ($0.id, $0) })
+        let new = ids.compactMap { by[$0] }
+        guard new.count == docs.count, new != docs else { return }
         try? commit(new)
     }
+
+    /// I documenti salvati con la 1.0 non hanno viso e colori: li aggiungiamo adesso, senza toccare le foto.
+    func upgrade() async {
+        guard loaded, !Demo.on else { return }
+        for doc in docs where doc.photoTint == nil && !doc.pages.isEmpty {
+            guard let img = image(doc.pages[0]) else { continue }
+            let d = await Imaging.derive(img)
+            guard let i = docs.firstIndex(where: { $0.id == doc.id }), docs[i].photoTint == nil,
+                  docs[i].pages.first == doc.pages[0] else { continue }
+            var new = docs
+            new[i].photoTint = d.tint
+            if let p = d.portrait { new[i].portrait = try? write(p) }
+            withAnimation(.smooth(duration: 0.6)) { try? commit(new) }
+        }
+    }
+
+    #if DEBUG
+    func testReload(_ v: [Doc]) -> Bool {
+        guard (try? commit(v)) != nil else { return false }
+        loaded = false; docs = []; load()
+        return loaded && docs == v
+    }
+    #endif
 
     // MARK: backup
 
     func backupContent() throws -> BackupContent {
         var files: [String: Data] = [:]
-        for f in docs.flatMap(\.pages) { files[f] = try Data(contentsOf: Self.folder.appending(path: f)) }
+        for f in docs.flatMap(\.files) { files[f] = try Data(contentsOf: Self.folder.appending(path: f)) }
         return BackupContent(docs: docs, files: files)
     }
 
@@ -130,7 +167,7 @@ import UserNotifications
     func restore(_ content: BackupContent) throws -> Int {
         let have = Set(docs.map(\.id))
         let incoming = content.docs.filter { !have.contains($0.id) }
-        for f in incoming.flatMap(\.pages) {
+        for f in incoming.flatMap(\.files) {
             guard let data = content.files[f], !f.contains("/"), !f.contains("..") else { throw Backup.Failure.notABackup }
             try data.write(to: Self.folder.appending(path: f), options: [.atomic, .completeFileProtection])
         }
@@ -152,12 +189,14 @@ enum Reminders {
         Task {
             guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
             for doc in dated {
-                for (days, text) in [(60, "scade tra due mesi"), (7, "scade tra una settimana")] {
+                let when = doc.kind.isTicket ? [(3, "scade tra 3 giorni: ricordati di rinnovarlo"), (0, "scade oggi")]
+                    : [(60, "scade tra due mesi"), (7, "scade tra una settimana")]
+                for (days, text) in when {
                     guard let day = Calendar.current.date(byAdding: .day, value: -days, to: doc.expiry!),
-                          let at = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: day), at > .now else { continue }
+                          let at = Calendar.current.date(bySettingHour: doc.kind.isTicket ? 7 : 10, minute: 0, second: 0, of: day), at > .now else { continue }
                     let c = UNMutableNotificationContent()
                     c.title = doc.name
-                    c.body = "Questo documento \(text)."
+                    c.body = doc.kind.isTicket ? "L'abbonamento \(text)." : "Questo documento \(text)."
                     c.sound = .default
                     let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: at)
                     try? await center.add(UNNotificationRequest(identifier: "\(doc.id)-\(days)", content: c,

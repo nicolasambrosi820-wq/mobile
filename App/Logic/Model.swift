@@ -34,6 +34,9 @@ enum Kind: String, Codable, CaseIterable, Identifiable {
 
     var tint: Int { Kind.allCases.firstIndex(of: self)! }
     var usesTaxCode: Bool { self == .identity || self == .health }
+    var isTicket: Bool { self == .transit }
+    /// Dove ha senso mostrare il viso preso dal documento.
+    var hasFace: Bool { [.identity, .license, .passport, .membership, .transit].contains(self) }
 }
 
 enum Symbology: String, Codable, CaseIterable {
@@ -71,6 +74,14 @@ struct Doc: Identifiable, Codable, Equatable {
     var pages: [String] = []
     var tint: Int?
     var notes = ""
+    // Aggiunti nella 1.1: opzionali, gli archivi della 1.0 non li hanno.
+    var portrait: String?
+    var photoTint: [UInt32]?
+    var validFrom: Date?
+    var route: String?
+
+    /// Tutti i file che appartengono al documento.
+    var files: [String] { pages + (portrait.map { [$0] } ?? []) }
 
     var name: String { title.isEmpty ? kind.title : title }
 
@@ -109,5 +120,20 @@ struct Doc: Identifiable, Codable, Equatable {
         guard let e = expiry, let t = expiryText else { return nil }
         guard let d = daysLeft, d > 1 else { return t }
         return "Scade " + e.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "it")))
+    }
+
+    enum Validity { case none, future, active, expired }
+    var validity: Validity {
+        let today = Calendar.current.startOfDay(for: .now)
+        if let d = daysLeft, d < 0 { return .expired }
+        if let f = validFrom, Calendar.current.startOfDay(for: f) > today { return .future }
+        return expiry == nil ? .none : .active
+    }
+
+    /// Quanto resta dell'abbonamento, da 1 (appena iniziato) a 0.
+    var remaining: Double? {
+        guard let f = validFrom, let e = expiry, e > f else { return nil }
+        let total = e.timeIntervalSince(f) + 86400
+        return min(1, max(0, e.timeIntervalSince(Calendar.current.startOfDay(for: .now)) + 86400) / total)
     }
 }

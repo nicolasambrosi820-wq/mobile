@@ -31,6 +31,9 @@ struct Parsed: Equatable {
     var number = ""
     var taxCode = ""
     var expiry: Date?
+    var title = ""
+    var validFrom: Date?
+    var route = ""
 }
 
 enum TextParser {
@@ -69,6 +72,8 @@ enum TextParser {
         else if flat.contains("PASSAPORTO") || flat.contains("PASSPORT") || compact.contains(where: { $0.hasPrefix("P<") }) { out.kind = .passport }
         else if flat.contains("IDENTITA") || flat.contains("IDENTITY CARD") || compact.contains(where: { $0.hasPrefix("C<ITA") }) { out.kind = .identity }
         else if card != nil { out.kind = .payment }
+        else if flat.contains("ABBONAMENT") || flat.contains("AZIENDA TRASPORTI") || flat.contains("MOVER")
+                    || !matches("(?<![A-Z])ATV(?![A-Z])", in: flat).isEmpty { out.kind = .transit }
 
         switch out.kind {
         case .health: out.number = compact.flatMap { matches("(?<![0-9])80380[0-9]{15}(?![0-9])", in: $0) }.first ?? ""
@@ -82,8 +87,51 @@ enum TextParser {
         }
 
         out.holder = mrzName(compact) ?? ""
+        if out.kind == .transit { ticket(flat, into: &out, now: now); return out }
         out.expiry = expiry(in: all, payment: out.kind == .payment, now: now)
         return out
+    }
+
+    private static let months = ["GENNAIO", "FEBBRAIO", "MARZO", "APRILE", "MAGGIO", "GIUGNO", "LUGLIO", "AGOSTO", "SETTEMBRE", "OTTOBRE", "NOVEMBRE", "DICEMBRE"]
+
+    /// Abbonamento dell'autobus: inizio, fine e tratta.
+    static func ticket(_ text: String, into out: inout Parsed, now: Date) {
+        if !matches("(?<![A-Z])ATV(?![A-Z])", in: text).isEmpty || text.contains("TRASPORTI VERONA") || text.contains("MOVER") { out.title = "Abbonamento ATV" }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        // Niente date di nascita o di stampa: solo quelle vicine a oggi.
+        let near = dates(in: text, shortYear: true).filter { $0 > now.addingTimeInterval(-500 * 86400) && $0 < now.addingTimeInterval(800 * 86400) }
+        if let a = near.min(), let b = near.max(), a < b { out.validFrom = a; out.expiry = b }
+        else if let hit = matches("(" + months.joined(separator: "|") + ")[ \\n/]+20[0-9]{2}", in: text).first {
+            let p = hit.components(separatedBy: CharacterSet(charactersIn: " \n/")).filter { !$0.isEmpty }
+            if p.count == 2, let m = months.firstIndex(of: p[0]), let y = Int(p[1]) {
+                out.validFrom = cal.date(from: DateComponents(year: y, month: m + 1, day: 1))
+                out.expiry = cal.date(from: DateComponents(year: y, month: m + 2, day: 0))
+            }
+        } else if let only = near.first, only >= cal.startOfDay(for: now) { out.expiry = only }
+
+        let lines = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        for (i, l) in lines.enumerated() {
+            guard let r = l.range(of: "^(TRATTA|PERCORSO|LINEA|RELAZIONE|ZONA|ZONE)(?![A-Z])[ :.]*", options: .regularExpression) else { continue }
+            var v = String(l[r.upperBound...])
+            if v.isEmpty, i + 1 < lines.count { v = lines[i + 1] }
+            if !v.isEmpty { out.route = v.count > 4 ? v.capitalized : v; break }
+        }
+        if out.number.isEmpty {
+            out.number = matches("(?:TESSERA|CARD|ABBONAMENTO|N\\.?|NR\\.?)[ :.N°]*[0-9]{6,14}(?![0-9])", in: text).first
+                .map { String($0.reversed().prefix { $0.isNumber }.reversed()) } ?? ""
+        }
+    }
+
+    static func dates(in text: String, shortYear: Bool = false) -> [Date] {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        let year = shortYear ? "(?:(?:19|20)[0-9]{2}|[0-9]{2})" : "(?:19|20)[0-9]{2}"
+        return matches("(?<![0-9])[0-3]?[0-9] ?[./-] ?[01]?[0-9] ?[./-] ?" + year + "(?![0-9])", in: text).compactMap { s -> Date? in
+            let p = s.components(separatedBy: CharacterSet(charactersIn: "./- ")).compactMap { Int($0) }
+            guard p.count == 3, (1...31).contains(p[0]), (1...12).contains(p[1]) else { return nil }
+            return cal.date(from: DateComponents(year: p[2] < 100 ? 2000 + p[2] : p[2], month: p[1], day: p[0]))
+        }
     }
 
     /// Riga del nome nella zona a lettura ottica: COGNOME<<NOME<<<<
@@ -109,11 +157,7 @@ enum TextParser {
             }
             return d.max()
         }
-        let dates = matches("(?<![0-9])[0-3][0-9] ?[./-] ?[01][0-9] ?[./-] ?(19|20)[0-9]{2}(?![0-9])", in: text).compactMap { s -> Date? in
-            let p = s.components(separatedBy: CharacterSet(charactersIn: "./- ")).compactMap { Int($0) }
-            guard p.count == 3, (1...31).contains(p[0]), (1...12).contains(p[1]) else { return nil }
-            return cal.date(from: DateComponents(year: p[2], month: p[1], day: p[0]))
-        }
+        let dates = dates(in: text)
         // Una scadenza è la data più lontana; se è solo nel passato remoto è una data di nascita o di rilascio.
         guard let last = dates.max(), last > now.addingTimeInterval(-3 * 365 * 86400) else { return nil }
         if dates.count == 1, last < now { return nil }

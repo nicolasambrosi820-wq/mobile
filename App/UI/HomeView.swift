@@ -9,9 +9,16 @@ struct HomeView: View {
     private final class ScrollBox { var y: CGFloat = 0 }
     @State private var scroll = ScrollBox()
     @State private var selected: UUID?
-    @State private var side = 0
+    /// Mezzi giri fatti dalla carta aperta; "parked" ricorda dove si è fermata ognuna, così si richiude dal lato più corto.
+    @State private var turns = 0
+    @State private var parked: [UUID: Int] = [:]
     @State private var drag: CGFloat = 0
     @State private var dealt = false
+    @State private var pocketGone = false
+    @State private var lifted: UUID?
+    @State private var liftFrom = 0
+    @State private var liftY: CGFloat = 0
+    @State private var order: [UUID] = []
     @State private var searching = false
     @State private var query = ""
     @FocusState private var typing: Bool
@@ -36,6 +43,10 @@ struct HomeView: View {
 
     private var current: Doc? { store.docs.first { $0.id == selected } }
     private var visible: [Doc] {
+        if lifted != nil {
+            let by = Dictionary(uniqueKeysWithValues: store.docs.map { ($0.id, $0) })
+            return order.compactMap { by[$0] }
+        }
         let q = query.trimmingCharacters(in: .whitespaces)
         guard searching, !q.isEmpty else { return store.docs }
         return store.docs.filter { "\($0.name) \($0.holder) \($0.number) \($0.kind.title)".localizedStandardContains(q) }
@@ -44,7 +55,12 @@ struct HomeView: View {
     var body: some View {
         presented
             .sensoryFeedback(.impact(weight: .light), trigger: selected)
-            .sensoryFeedback(.selection, trigger: side)
+            .sensoryFeedback(.selection, trigger: turns)
+            .sensoryFeedback(.impact(weight: .medium), trigger: lifted) { $1 != nil }
+            .sensoryFeedback(.selection, trigger: order) { _, _ in lifted != nil }
+            .onChange(of: Gate.shared.locked) { _, now in
+                if now, selected == nil { dealt = false; pocketGone = false } else { sync() }
+            }
             .onAppear { Tilt.shared.start(); sync() }
             .onChange(of: store.loaded) { sync() }
             .onChange(of: router.open) { sync() }
@@ -79,7 +95,7 @@ struct HomeView: View {
 
     @ViewBuilder private func sheetView(_ s: Sheet) -> some View {
         switch s {
-        case .edit(let d): EditorView(draft: d) { close() }
+        case .edit(let d): EditorView(draft: d) { parked[d.doc.id] = nil; turns = 0 } removed: { close() }
         case .share(let doc): ShareSheet(doc: doc)
         case .settings: SettingsView()
         }
@@ -87,7 +103,10 @@ struct HomeView: View {
 
     private var stack: some View {
         NavigationStack {
-            GeometryReader { geo in table(geo.size, bottom: geo.safeAreaInsets.bottom) }
+            GeometryReader { geo in
+                let top = geo.frame(in: .global).minY
+                table(geo.size, bottom: geo.safeAreaInsets.bottom, middle: (geo.size.height + geo.safeAreaInsets.bottom - top) / 2)
+            }
                 .background { Backdrop(tint: backdropTint) }
                 .overlay(alignment: .bottom) { bar }
                 .navigationTitle(selected == nil ? "Tasca" : "")
@@ -104,11 +123,21 @@ struct HomeView: View {
 
     private var backdropTint: Tint { (current ?? visible.first)?.palette ?? Tint.all[0] }
 
-    private func table(_ size: CGSize, bottom: CGFloat) -> some View {
+    /// "middle" è il centro dello schermo visto da qui: lì sta la tasca del blocco.
+    private func table(_ size: CGSize, bottom: CGFloat, middle: CGFloat) -> some View {
         let w: CGFloat = max(200, min(size.width - 32, 460))
         let h: CGFloat = w / CardMetrics.ratio
         return ZStack(alignment: .top) {
-            pile(w: w, h: h, viewport: size.height + bottom)
+            pile(w: w, h: h, viewport: size.height + bottom, middle: middle)
+            if !pocketGone, selected == nil, !store.docs.isEmpty {
+                PocketMark.Pocket()
+                    .fill(LinearGradient(colors: [Tint.all[0].top, Tint.all[0].bottom], startPoint: .top, endPoint: .bottom))
+                    .overlay { PocketMark.Pocket().stroke(.white.opacity(0.35), lineWidth: 1) }
+                    .frame(width: 96, height: 96)
+                    .offset(y: middle - 48)
+                    .transition(.asymmetric(insertion: .identity, removal: .offset(y: 260).combined(with: .opacity)))
+                    .allowsHitTesting(false)
+            }
             if let doc = current { panel(doc, w: w, h: h) }
             if store.loaded, store.docs.isEmpty { empty }
         }
@@ -120,7 +149,7 @@ struct HomeView: View {
         let leave: AnyTransition = .opacity.animation(.easeOut(duration: 0.14))
         let pulled = Double(max(CGFloat(0), drag))
         let fade: Double = 1.0 - min(1.0, pulled / 160.0)
-        return DetailPanel(doc: doc, side: $side)
+        return DetailPanel(doc: doc, side: doc.faceIndex(turns)) { i in turns += i - doc.faceIndex(turns) }
             .frame(width: w)
             .padding(.top, h + 26)
             .offset(y: drag)
@@ -130,7 +159,7 @@ struct HomeView: View {
 
     // MARK: la pila
 
-    private func pile(w: CGFloat, h: CGFloat, viewport: CGFloat) -> some View {
+    private func pile(w: CGFloat, h: CGFloat, viewport: CGFloat, middle: CGFloat) -> some View {
         let docs = visible
         let step: CGFloat = docs.count <= 2 ? h + 16 : 76
         let tall: CGFloat = docs.isEmpty ? 0 : CGFloat(docs.count - 1) * step + h
@@ -138,20 +167,26 @@ struct HomeView: View {
             ZStack(alignment: .top) {
                 ForEach(Array(docs.enumerated()), id: \.element.id) { i, doc in
                     let mine = doc.id == selected
-                    card(doc, mine: mine, w: w, h: h)
-                        .offset(y: y(i, mine: mine, step: step, viewport: viewport))
-                        .animation(.spring(response: 0.52, dampingFraction: 0.84).delay(mine ? 0 : Double(min(i, 10)) * 0.018), value: selected)
-                        .animation(.spring(response: 0.7, dampingFraction: 0.8).delay(Double(min(i, 10)) * 0.045), value: dealt)
+                    let held = doc.id == lifted
+                    let inPocket = !dealt && selected == nil
+                    let stagger: Double = Double(min(i, 10))
+                    card(doc, mine: mine, w: w, h: h, step: step)
+                        .scaleEffect(inPocket ? 0.2 : held ? 1.04 : 1)
+                        .offset(y: inPocket ? scroll.y + middle - 8 - h / 2 : held ? CGFloat(liftFrom) * step + liftY : y(i, mine: mine, step: step, viewport: viewport))
+                        .animation(held ? nil : .spring(response: 0.36, dampingFraction: 0.8), value: i)
+                        .animation(.spring(response: 0.52, dampingFraction: 0.84).delay(mine ? 0 : stagger * 0.018), value: selected)
+                        .animation(inPocket ? nil : .spring(response: 0.62, dampingFraction: 0.78).delay(stagger * 0.055), value: dealt)
+                        .zIndex(held ? 100 : Double(i))
                         .transition(.scale(scale: 0.9).combined(with: .opacity))
                 }
             }
             .frame(maxWidth: .infinity, minHeight: tall, alignment: .top)
             .padding(.top, 8)
             .padding(.bottom, 110)
-            .animation(.spring(response: 0.5, dampingFraction: 0.85), value: docs.map(\.id))
+            .animation(.spring(response: 0.5, dampingFraction: 0.85), value: docs.count)
         }
         .scrollIndicators(.hidden)
-        .scrollDisabled(selected != nil)
+        .scrollDisabled(selected != nil || lifted != nil)
         .scrollClipDisabled()
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in
@@ -159,33 +194,54 @@ struct HomeView: View {
         }
     }
 
-    private func card(_ doc: Doc, mine: Bool, w: CGFloat, h: CGFloat) -> some View {
-        let angle: Double = mine && !doc.sides.isEmpty ? 180 * Double(side + 1) : 0
-        let lift: Animation = calm ? .smooth(duration: 0.2) : .spring(response: 0.62, dampingFraction: 0.84)
-        let flip: Animation = calm ? .smooth(duration: 0.2) : .spring(response: 0.55, dampingFraction: 0.82)
+    private func card(_ doc: Doc, mine: Bool, w: CGFloat, h: CGFloat, step: CGFloat) -> some View {
+        let half: Int = mine ? turns : parked[doc.id] ?? 0
+        let flip: Animation = calm ? .smooth(duration: 0.2) : .spring(response: 0.58, dampingFraction: 0.82)
         let pulled = Double(max(CGFloat(0), drag))
         let shrink: Double = mine ? 1.0 - min(0.08, pulled / 2400.0) : 1.0
-        return FlipCard(doc: doc, angle: angle)
-            .animation(lift, value: mine)
-            .animation(flip, value: side)
+        return FlipCard(doc: doc, angle: 180 * Double(half))
+            .animation(flip, value: half)
             .frame(width: w, height: h)
-            .shadow(color: .black.opacity(0.28), radius: 14, y: mine ? 12 : -2)
+            .shadow(color: .black.opacity(lifted == doc.id ? 0.45 : 0.28), radius: lifted == doc.id ? 24 : 14, y: mine || lifted == doc.id ? 12 : -2)
             .matchedTransitionSource(id: doc.id, in: zoom) { $0.clipShape(.rect(cornerRadius: CardMetrics.radius)) }
-            .contentShape(.contextMenuPreview, .rect(cornerRadius: CardMetrics.radius))
             .contentShape(.rect)
             .onTapGesture { tap(doc) }
             .gesture(pull, isEnabled: mine)
-            .contextMenu { if selected == nil { menu(doc) } }
+            .gesture(HoldDrag(enabled: selected == nil && !searching && store.docs.count > 1,
+                              began: { lift(doc) }, moved: { move($0, step: step) }, ended: { drop() }))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { tap(doc) }
             .scaleEffect(shrink)
     }
 
     private func y(_ i: Int, mine: Bool, step: CGFloat, viewport: CGFloat) -> CGFloat {
-        if !dealt { return viewport + CGFloat(i) * 40 }
         guard selected != nil else { return CGFloat(i) * step }
         if mine { return scroll.y + (drag > 0 ? drag : drag / 5) }
         return scroll.y + viewport + 40 + CGFloat(i) * 12
+    }
+
+    // MARK: ordine a mano
+
+    private func lift(_ doc: Doc) {
+        guard let i = store.docs.firstIndex(where: { $0.id == doc.id }) else { return }
+        order = store.docs.map(\.id)
+        liftFrom = i
+        liftY = 0
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { lifted = doc.id }
+    }
+
+    private func move(_ by: CGFloat, step: CGFloat) {
+        guard let id = lifted, let now = order.firstIndex(of: id) else { return }
+        liftY = by
+        let spot: CGFloat = CGFloat(liftFrom) + by / step
+        let to = min(order.count - 1, max(0, Int(spot.rounded())))
+        if to != now { order.remove(at: now); order.insert(id, at: to) }
+    }
+
+    private func drop() {
+        guard lifted != nil else { return }
+        store.reorder(order)
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { lifted = nil; liftY = 0 }
     }
 
     private var pull: some Gesture {
@@ -202,28 +258,33 @@ struct HomeView: View {
 
     private func tap(_ doc: Doc) {
         if selected == doc.id { turn(doc, 1); return }
-        guard selected == nil else { return }
+        guard selected == nil, lifted == nil, dealt else { return }
         typing = false
-        side = 0
+        turns = parked[doc.id] ?? 0
         withAnimation(.smooth(duration: 0.4)) { selected = doc.id }
     }
 
     private func turn(_ doc: Doc, _ by: Int) {
-        let n = doc.sides.count
-        guard n > 1 else { return }
-        side = (side + by + n) % n
+        if doc.faces > 1 { turns += by }
     }
 
     private func close() {
+        if let doc = current {
+            // Torna alla faccia digitale girando dalla parte più vicina.
+            let i = doc.faceIndex(turns)
+            parked[doc.id] = i * 2 > doc.faces ? turns + doc.faces - i : turns - i
+        }
         withAnimation(.smooth(duration: 0.4)) { selected = nil; drag = 0 }
     }
 
-    @ViewBuilder private func menu(_ doc: Doc) -> some View {
-        Button("Modifica", systemImage: "slider.horizontal.3") { edit(doc) }
-        if store.docs.first?.id != doc.id {
-            Button("Metti in cima", systemImage: "arrow.up.to.line") { store.moveToTop(doc) }
+    /// Le carte escono dalla tasca e vanno al loro posto.
+    private func deal() {
+        guard !dealt else { return }
+        if calm || store.docs.isEmpty { dealt = true; pocketGone = true; return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            dealt = true
+            withAnimation(.easeIn(duration: 0.4).delay(0.12)) { pocketGone = true }
         }
-        Button("Condividi", systemImage: "square.and.arrow.up") { share(doc) }
     }
 
     private var empty: some View {
@@ -257,7 +318,7 @@ struct HomeView: View {
     @ViewBuilder private func detailBar(_ doc: Doc) -> some View {
         round("square.and.arrow.up", "Condividi", id: "left") { share(doc) }
             .disabled(doc.pages.isEmpty)
-        Button { cover = .present(doc, side) } label: {
+        Button { cover = .present(doc, max(0, doc.faceIndex(turns) - 1)) } label: {
             Text("Mostra").font(.headline).foregroundStyle(.white).frame(width: 150, height: 56)
         }
         .buttonStyle(.plain)
@@ -397,10 +458,10 @@ struct HomeView: View {
 
     private func sync() {
         guard store.loaded else { return }
-        if !dealt { DispatchQueue.main.async { dealt = true } }
+        if !Gate.shared.locked { deal() }
         if let id = router.open, let doc = store.docs.first(where: { $0.id == id }) {
             router.open = nil
-            cover = nil; sheet = nil; side = 0
+            cover = nil; sheet = nil; turns = parked[doc.id] ?? 0
             withAnimation(.smooth(duration: 0.4)) { selected = doc.id; drag = 0 }
         }
         demo()
@@ -413,7 +474,8 @@ struct HomeView: View {
             try? await Task.sleep(for: .seconds(1.5))
             switch Demo.shot {
             case "detail": tap(docs[0])
-            case "code": tap(docs[1]); try? await Task.sleep(for: .seconds(1)); side = 2
+            case "code": tap(docs[1]); try? await Task.sleep(for: .seconds(1)); turns = 3
+            case "lifted": lift(docs[4]); move(-190, step: 76)
             case "present": tap(docs[0]); try? await Task.sleep(for: .seconds(1)); cover = .present(docs[0], 0)
             case "barcode": tap(docs[1]); try? await Task.sleep(for: .seconds(1)); cover = .present(docs[1], 2)
             case "edit": edit(Doc(id: docs[1].id, kind: .health, holder: "Mario Rossi", number: docs[1].number, taxCode: docs[1].taxCode, expiry: docs[1].expiry, pages: docs[1].pages))
@@ -422,11 +484,44 @@ struct HomeView: View {
                 let i = Demo.tableShot()
                 sheet = .edit(Draft(doc: Doc(), pages: [DraftPage(original: i, image: i, needsCrop: true)], isNew: true))
             case "settings": sheet = .settings
+            case "bus": tap(docs[5])
             case "tour":
                 tap(docs[2]); try? await Task.sleep(for: .seconds(1.6)); turn(docs[2], 1)
-                try? await Task.sleep(for: .seconds(1.4)); close()
+                try? await Task.sleep(for: .seconds(1.2)); close()
+                try? await Task.sleep(for: .seconds(1.2)); lift(docs[4])
+                for k in 1...24 { move(CGFloat(k) * -10, step: 76); try? await Task.sleep(for: .milliseconds(40)) }
+                try? await Task.sleep(for: .milliseconds(500)); drop()
             default: break
             }
+        }
+    }
+}
+
+/// Tieni premuto e trascina, senza disturbare lo scorrimento.
+struct HoldDrag: UIGestureRecognizerRepresentable {
+    let enabled: Bool
+    let began: () -> Void
+    let moved: (CGFloat) -> Void
+    let ended: () -> Void
+
+    final class Start { var y: CGFloat = 0 }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Start { Start() }
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let r = UILongPressGestureRecognizer()
+        r.minimumPressDuration = 0.3
+        r.isEnabled = enabled
+        return r
+    }
+    func updateUIGestureRecognizer(_ r: UILongPressGestureRecognizer, context: Context) {
+        if r.isEnabled != enabled { r.isEnabled = enabled }
+    }
+    func handleUIGestureRecognizerAction(_ r: UILongPressGestureRecognizer, context: Context) {
+        let y = r.location(in: nil).y
+        switch r.state {
+        case .began: context.coordinator.y = y; began()
+        case .changed: moved(y - context.coordinator.y)
+        case .ended, .cancelled, .failed: ended()
+        default: break
         }
     }
 }
@@ -435,7 +530,8 @@ struct HomeView: View {
 
 struct DetailPanel: View {
     let doc: Doc
-    @Binding var side: Int
+    let side: Int
+    let pick: (Int) -> Void
     @State private var copied: String?
 
     private var rows: [(String, String, String)] {
@@ -443,6 +539,11 @@ struct DetailPanel: View {
         if !doc.holder.isEmpty { r.append(("Intestatario", doc.holder, doc.holder)) }
         if !doc.number.isEmpty { r.append(("Numero", doc.maskedNumber, doc.number)) }
         if !doc.taxCode.isEmpty { r.append(("Codice fiscale", doc.taxCode, doc.taxCode)) }
+        if let v = doc.route, !v.isEmpty { r.append(("Tratta", v, v)) }
+        if let e = doc.validFrom {
+            let s = e.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "it")))
+            r.append(("Valido dal", s, s))
+        }
         if let e = doc.expiry {
             let s = e.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "it")))
             r.append((doc.daysLeft ?? 0 < 0 ? "Scaduta il" : "Scade il", s, s))
@@ -454,11 +555,11 @@ struct DetailPanel: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
-                if doc.sides.count > 1 {
+                if doc.faces > 1 {
                     HStack(spacing: 22) {
-                        ForEach(doc.sides.indices, id: \.self) { i in
-                            Button { side = i } label: {
-                                Text(doc.sideName(i)).font(.subheadline.weight(.semibold))
+                        ForEach(0..<doc.faces, id: \.self) { i in
+                            Button { pick(i) } label: {
+                                Text(doc.faceName(i)).font(.subheadline.weight(.semibold))
                                     .foregroundStyle(i == side ? .primary : .secondary)
                                     .frame(minHeight: 32)
                             }

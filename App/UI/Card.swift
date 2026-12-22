@@ -18,7 +18,12 @@ extension Color {
 }
 
 extension Doc {
-    var palette: Tint { Tint.all[min(max(tint ?? kind.tint, 0), Tint.all.count - 1)] }
+    /// Colore scelto a mano, altrimenti quello preso dalla foto, altrimenti quello del tipo.
+    var palette: Tint {
+        if let tint { return Tint.all[min(max(tint, 0), Tint.all.count - 1)] }
+        if let p = photoTint, p.count == 2 { return Tint(p[0], p[1]) }
+        return Tint.all[kind.tint]
+    }
     /// Ogni documento ha il suo disegno, sempre uguale nel tempo.
     var seed: Int { Int(id.uuid.0) << 8 | Int(id.uuid.1) }
 }
@@ -94,7 +99,7 @@ private struct Hologram: View {
         AngularGradient(colors: [Color(hex: 0x9BE7FF), Color(hex: 0xC9B6FF), Color(hex: 0xFFB8DC), Color(hex: 0xFFE9A8), Color(hex: 0xB5FFD0), Color(hex: 0x9BE7FF)],
                         center: UnitPoint(x: 0.5 + t * 0.35, y: 0.5 - t * 0.25), angle: .degrees(t * 300))
             .mask(Rosette(seed: seed).stroke(lineWidth: 0.8))
-            .opacity(0.7)
+            .opacity(0.5)
     }
 }
 
@@ -103,8 +108,11 @@ enum CardMetrics {
     static let radius: CGFloat = 20
 }
 
+/// La carta digitale di Tasca: grafica nostra, dati e viso presi dal documento.
 struct CardFace: View {
     let doc: Doc
+    @Environment(Store.self) private var store
+
     var body: some View {
         let p = doc.palette
         GeometryReader { g in
@@ -113,21 +121,11 @@ struct CardFace: View {
                 Waves(seed: doc.seed).stroke(.white.opacity(0.10), lineWidth: 0.6)
                 Hologram(seed: doc.seed)
                     .frame(width: g.size.height * 0.95, height: g.size.height * 0.95)
-                    .position(x: g.size.width * 0.80, y: g.size.height * 0.56)
+                    .position(x: g.size.width * 0.82, y: g.size.height * 0.56)
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 12) {
-                        Image(systemName: doc.kind.symbol).font(.system(size: 19, weight: .medium)).frame(width: 28)
-                        Text(doc.name).font(.system(size: 18, weight: .semibold)).lineLimit(1)
-                        Spacer(minLength: 8)
-                        if let e = doc.expiryShort {
-                            Text(e).fixedSize().font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(hex: 0xFFE08A))
-                        }
-                    }
-                    Spacer()
-                    if !doc.holder.isEmpty { Text(doc.holder).font(.system(size: 16, weight: .medium)) }
-                    if !doc.maskedNumber.isEmpty {
-                        Text(doc.maskedNumber).font(.system(size: 14, design: .monospaced)).opacity(0.8).padding(.top, 3)
-                    }
+                    header
+                    Spacer(minLength: 8)
+                    if doc.kind.isTicket { ticket } else { person }
                 }
                 .foregroundStyle(.white)
                 .padding(20)
@@ -135,16 +133,91 @@ struct CardFace: View {
         }
         .modifier(CardShape())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(doc.name)
+        .accessibilityLabel("\(doc.name) \(doc.holder)")
     }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Image(systemName: doc.kind.symbol).font(.system(size: 19, weight: .medium)).frame(width: 28)
+            Text(doc.name).font(.system(size: 18, weight: .semibold)).lineLimit(1)
+            Spacer(minLength: 8)
+            if let e = doc.expiryShort {
+                Text(e).fixedSize().font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(hex: 0xFFE08A))
+            }
+        }
+    }
+
+    @ViewBuilder private var portrait: some View {
+        if doc.kind.hasFace, let f = doc.portrait, let img = store.image(f) {
+            Image(uiImage: img).resizable().scaledToFill()
+                .frame(width: 84, height: 106)
+                .clipShape(.rect(cornerRadius: 12, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.35), lineWidth: 0.8) }
+        }
+    }
+
+    private var person: some View {
+        HStack(alignment: .bottom, spacing: 14) {
+            portrait
+            VStack(alignment: .leading, spacing: 4) {
+                if !doc.holder.isEmpty { Text(doc.holder).font(.system(size: 18, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.8) }
+                if !doc.maskedNumber.isEmpty { mono(doc.maskedNumber) }
+                if !doc.taxCode.isEmpty { mono(doc.taxCode) }
+                if let e = doc.expiry { small((doc.daysLeft ?? 0) < 0 ? "Scaduta il \(day(e))" : "Scade il \(day(e))") }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var ticket: some View {
+        HStack(alignment: .bottom, spacing: 14) {
+            portrait
+            VStack(alignment: .leading, spacing: 5) {
+                if let r = doc.route, !r.isEmpty { Text(r).font(.system(size: 19, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.7) }
+                if !doc.holder.isEmpty { Text(doc.holder).font(.system(size: 15, weight: .medium)).lineLimit(1) }
+                if let e = doc.expiry {
+                    if let r = doc.remaining {
+                        Capsule().fill(.white.opacity(0.22)).frame(height: 5)
+                            .overlay(alignment: .leading) {
+                                GeometryReader { g in Capsule().fill(.white).frame(width: max(5, g.size.width * r)) }
+                            }
+                            .padding(.top, 5)
+                    }
+                    HStack {
+                        small(doc.validFrom.map { "\(day($0)) – \(day(e))" } ?? "Fino al \(day(e))")
+                        Spacer(minLength: 6)
+                        small(left)
+                    }
+                }
+            }
+        }
+    }
+
+    private var left: String {
+        switch doc.validity {
+        case .expired: return "Scaduto"
+        case .future: return "Non ancora attivo"
+        case .none: return ""
+        case .active:
+            let d = doc.daysLeft ?? 0
+            return d == 0 ? "Ultimo giorno" : d == 1 ? "Ancora 1 giorno" : "Ancora \(d) giorni"
+        }
+    }
+
+    private func mono(_ s: String) -> some View {
+        Text(s).font(.system(size: 14, weight: .medium, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.7).opacity(0.92)
+    }
+    private func small(_ s: String) -> some View { Text(s).font(.system(size: 13, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8).opacity(0.85) }
+    private func day(_ d: Date) -> String { d.formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier: "it"))) }
 }
 
 struct CardShape: ViewModifier {
+    var radius: CGFloat = CardMetrics.radius
     func body(content: Content) -> some View {
         content
-            .clipShape(.rect(cornerRadius: CardMetrics.radius, style: .continuous))
+            .clipShape(.rect(cornerRadius: radius, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: CardMetrics.radius, style: .continuous)
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .strokeBorder(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.08)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8)
             }
     }
@@ -152,6 +225,7 @@ struct CardShape: ViewModifier {
 
 struct PhotoFace: View {
     let image: UIImage?
+    var radius: CGFloat = CardMetrics.radius
     var body: some View {
         GeometryReader { g in
             if let image {
@@ -167,7 +241,7 @@ struct PhotoFace: View {
                 Color(white: 0.2).overlay { Image(systemName: "photo").foregroundStyle(.white.opacity(0.5)) }
             }
         }
-        .modifier(CardShape())
+        .modifier(CardShape(radius: radius))
     }
 }
 
@@ -192,14 +266,19 @@ enum Side: Hashable {
 
 extension Doc {
     var sides: [Side] { pages.map(Side.photo) + (barcode.map { [Side.code($0)] } ?? []) }
+    /// Facce della carta: 0 è quella digitale, poi le foto e il codice.
+    var faces: Int { sides.count + 1 }
+    func faceIndex(_ turns: Int) -> Int { ((turns % faces) + faces) % faces }
+
     func sideName(_ i: Int) -> String {
         guard i < pages.count else { return "Codice" }
         if pages.count == 1 { return "Foto" }
         return i == 0 ? "Fronte" : i == 1 ? "Retro" : "Pagina \(i + 1)"
     }
+    func faceName(_ i: Int) -> String { i == 0 ? "Carta" : sideName(i - 1) }
 }
 
-/// Carta che si gira in 3D. 0° = faccia disegnata, 180° = primo lato vero, 360° = secondo...
+/// Carta che si gira in 3D: ogni mezzo giro mostra la faccia successiva.
 struct FlipCard: View, Animatable {
     let doc: Doc
     var angle: Double
@@ -210,14 +289,15 @@ struct FlipCard: View, Animatable {
     }
 
     var body: some View {
-        let n = max(0, Int((angle / 180).rounded()))
-        side(n).rotation3DEffect(.degrees(angle - Double(n) * 180), axis: (0, 1, 0), perspective: 0.35)
+        let n = Int((angle / 180).rounded())
+        let i = doc.faceIndex(n)
+        face(i).rotation3DEffect(.degrees(angle - Double(n) * 180), axis: (0, 1, 0), perspective: 0.35)
     }
 
-    @ViewBuilder private func side(_ n: Int) -> some View {
-        if n == 0 || doc.sides.isEmpty { CardFace(doc: doc) }
+    @ViewBuilder private func face(_ i: Int) -> some View {
+        if i == 0 { CardFace(doc: doc) }
         else {
-            switch doc.sides[(n - 1) % doc.sides.count] {
+            switch doc.sides[i - 1] {
             case .photo(let f): PhotoFace(image: store.image(f))
             case .code(let c): CodeFace(code: c)
             }

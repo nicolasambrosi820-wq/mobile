@@ -15,16 +15,23 @@ shoot() { # dispositivo nome aspetto
   xcrun simctl terminate $1 $B 2>/dev/null
   xcrun simctl ui $1 appearance $3
   xcrun simctl launch $1 $B -demo -shot $2
-  sleep 26
+  sleep 24
   xcrun simctl io $1 screenshot /tmp/shots/$4-$2-$3.png
 }
 xcrun simctl boot $P; xcrun simctl bootstatus $P -b; xcrun simctl install $P $APP
 xcrun simctl launch $P $B -demo -shot home; sleep 15
 xcrun simctl terminate $P $B
-xcrun simctl launch $P $B -faceid NO -selftest; sleep 25; xcrun simctl io $P screenshot /tmp/shots/iphone-selftest.png
+xcrun simctl launch $P $B -faceid NO -selftest; sleep 70; xcrun simctl io $P screenshot /tmp/shots/iphone-selftest.png
 cp "$(xcrun simctl get_app_container $P $B data)/Documents/selftest.txt" /tmp/shots/
 xcrun simctl terminate $P $B
 xcrun simctl launch $P $B -faceid NO; sleep 20; xcrun simctl io $P screenshot /tmp/shots/iphone-real-reopen.png
-for s in import present barcode; do shoot $P $s dark iphone; done
+for s in home detail import bus lifted edit; do shoot $P $s light iphone; done
+shoot $P home dark iphone
+xcrun simctl terminate $P $B
+xcrun simctl io $P recordVideo --codec h264 --force /tmp/shots/tour.mp4 & V=$!
+sleep 2; xcrun simctl launch $P $B -demo -shot tour; sleep 24; kill -INT $V; wait $V
+xcrun simctl terminate $P $B
+xcrun simctl io $P recordVideo --codec h264 --force /tmp/shots/import.mp4 & V=$!
+sleep 2; xcrun simctl launch $P $B -demo -shot import; sleep 24; kill -INT $V; wait $V
 xcrun simctl shutdown $P
 cd /tmp && zip -qr "$GITHUB_WORKSPACE/dist/shots.zip" shots
