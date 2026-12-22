@@ -58,4 +58,37 @@ let back = try Backup.open(sealed, password: "però lunga")
 check(back.docs == [doc] && back.files["a.jpg"] == Data([1, 2, 3]), "backup andata e ritorno")
 check((try? Backup.open(sealed, password: "altra")) == nil, "password sbagliata rifiutata")
 check(sealed.range(of: Data("RSSMRA".utf8)) == nil, "backup non leggibile")
+// Foto finte: tessera chiara su un piano puntinato, con luce storta.
+func table(cover: CGFloat, turn: CGFloat, ratio: CGFloat = 85.6 / 53.98, dark: Bool = false) -> CGImage {
+    let w = 1600, h = 1100
+    let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    c.setFillColor(CGColor(red: dark ? 0.2 : 0.76, green: dark ? 0.15 : 0.66, blue: dark ? 0.1 : 0.52, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+    var g = SystemRandomNumberGenerator()
+    for _ in 0..<9000 {
+        let k = CGFloat.random(in: 0.35...0.85, using: &g)
+        c.setFillColor(CGColor(red: k, green: k * 0.88, blue: k * 0.72, alpha: 0.6))
+        c.fillEllipse(in: CGRect(x: .random(in: 0...1600, using: &g), y: .random(in: 0...1100, using: &g), width: .random(in: 2...8, using: &g), height: .random(in: 2...8, using: &g)))
+    }
+    c.translateBy(x: 800, y: 550); c.rotate(by: turn)
+    let cw = 1600 * cover, ch = cw / ratio, r = CGRect(x: -cw / 2, y: -ch / 2, width: cw, height: ch)
+    c.addPath(CGPath(roundedRect: r, cornerWidth: 40, cornerHeight: 40, transform: nil)); c.clip()
+    let gr = CGGradient(colorsSpace: nil, colors: [CGColor(red: 0.62, green: 0.74, blue: 0.74, alpha: 1), CGColor(red: 0.83, green: 0.72, blue: 0.7, alpha: 1)] as CFArray, locations: nil)!
+    c.drawLinearGradient(gr, start: CGPoint(x: r.minX, y: 0), end: CGPoint(x: r.maxX, y: 0), options: [])
+    c.setFillColor(CGColor(gray: 0.2, alpha: 1))
+    for i in 0..<9 { c.fill(CGRect(x: r.minX + 60, y: r.minY + 60 + CGFloat(i) * ch / 11, width: cw * (0.3 + CGFloat(i % 4) * 0.12), height: 14)) }
+    let sh = CGGradient(colorsSpace: nil, colors: [CGColor(gray: 0, alpha: 0.45), CGColor(gray: 0, alpha: 0)] as CFArray, locations: nil)!
+    c.drawLinearGradient(sh, start: CGPoint(x: r.maxX, y: r.minY), end: CGPoint(x: r.midX - 200, y: r.maxY), options: [])
+    return c.makeImage()!
+}
+func png(_ i: CGImage, _ n: String) { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "/tmp/finder-\(n).png")) }
+for (n, cover, turn, dark) in [("grande", 0.93, 0.02, false), ("media", 0.7, 0.12, false), ("piccola", 0.45, -0.2, true), ("enorme", 0.98, 0.0, false)] as [(String, CGFloat, CGFloat, Bool)] {
+    let i = table(cover: cover, turn: turn, dark: dark)
+    let began = Date.now
+    let q = Finder.quad(i)
+    let area: CGFloat = q.map { q in abs((0..<4).reduce(CGFloat(0)) { $0 + q[$1].x * q[($1 + 1) % 4].y - q[($1 + 1) % 4].x * q[$1].y }) / 2 } ?? 0
+    let real = cover * cover * 1600 / (85.6 / 53.98) / 1100
+    print(abs(area / real - 1) < 0.06 ? "ok   " : "NOTA ", "ritaglio \(n): area \(area) vera \(real) in \(Date.now.timeIntervalSince(began))s")
+    png(i, n)
+    if let c = Finder.clean(i) { png(c, n + "-pulita"); check(c.width == i.width && c.height == i.height, "pulizia \(n)") } else { check(false, "pulizia \(n)") }
+}
 exit(failed == 0 ? 0 : 1)

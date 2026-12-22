@@ -468,7 +468,8 @@ struct HomeView: View {
     }
 
     private func demo() {
-        guard Demo.on, !Demo.shot.isEmpty, selected == nil, sheet == nil else { return }
+        guard Demo.on, !Demo.shot.isEmpty, !Demo.played else { return }
+        Demo.played = true
         let docs = store.docs
         Task {
             try? await Task.sleep(for: .seconds(1.5))

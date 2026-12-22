@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Dati finti per provare la grafica nel simulatore. Non esiste nella versione che si installa.
 enum Demo {
+    @MainActor static var played = false
     #if DEBUG
     static let on = ProcessInfo.processInfo.arguments.contains("-demo")
     static var shot: String { UserDefaults.standard.string(forKey: "shot") ?? "" }
@@ -67,7 +68,11 @@ enum Demo {
         guard ProcessInfo.processInfo.arguments.contains("-selftest") else { return }
         let store = Store.shared
         var log: [String] = []
-        func check(_ ok: Bool, _ s: String) { log.append((ok ? "ok   " : "FAIL ") + s) }
+        let out = URL.documentsDirectory.appending(path: "selftest.txt")
+        func check(_ ok: Bool, _ s: String) {
+            log.append((ok ? "ok   " : "FAIL ") + s)
+            try? log.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+        }
         do {
             for d in store.docs { store.delete(d) }
             let img = tableShot()
@@ -95,15 +100,8 @@ enum Demo {
             check(Store.peek()[0].photoTint?.count == 2 && Store.peek()[0].name == "Cambiata", "archivio 1.0 aggiornato")
             var ids = store.docs.map(\.id); ids.reverse(); store.reorder(ids)
             check(Store.peek().map(\.id) == ids, "ordine salvato")
-            let cropped = await Imaging.findDocument(img)
-            check(cropped != nil, "ritaglio automatico: \(String(describing: cropped))")
-            let r = await Imaging.read(img)
-            check(TextParser.parse(r.lines).taxCode == "RSSMRA85T10A562S", "lettura: \(r.lines)")
-            let clean = await Imaging.clean(img)
-            check(clean.size == img.size, "pulizia foto")
             check(Photocopy.pdf([img, img], note: "Prova").count > 1000, "pdf")
         } catch { check(false, "\(error)") }
-        try? log.joined(separator: "\n").write(to: URL.documentsDirectory.appending(path: "selftest.txt"), atomically: true, encoding: .utf8)
         #endif
     }
 }

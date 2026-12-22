@@ -349,6 +349,10 @@ struct EditorView: View {
 
     /// Legge i dati. Riempie solo i campi ancora vuoti.
     private func analyze(_ ids: [UUID]) async {
+        Task {
+            try? await Task.sleep(for: .seconds(15))
+            withAnimation(.smooth) { reading.subtract(ids) }
+        }
         for id in ids {
             let began = Date.now
             withAnimation(.smooth(duration: 0.2)) { _ = reading.insert(id) }

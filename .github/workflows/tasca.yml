@@ -23,7 +23,7 @@ jobs:
           if [ -n "$x" ]; then sudo xcode-select -s "$x"; fi
           xcodebuild -version
       - name: Test logica
-        run: swiftc -O App/Logic/*.swift Tests/main.swift -o /tmp/t && /tmp/t
+        run: swiftc -O App/Logic/*.swift Tests/main.swift -o /tmp/t && /tmp/t && mkdir -p dist && cd /tmp && zip -q "$GITHUB_WORKSPACE/dist/finder.zip" finder-*.png
       - name: Progetto
         run: |
           curl -sSL -o /tmp/xg.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
