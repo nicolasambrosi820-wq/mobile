@@ -14,7 +14,7 @@ jobs:
       matrix:
         os: [macos-15-intel, macos-15, macos-26]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Xcode 26
@@ -46,7 +46,7 @@ jobs:
             --prerelease --title "Tasca 1.0 (${{ github.run_number }})" --notes "IPA non firmata."
       - name: Schermate
         continue-on-error: true
-        timeout-minutes: 20
+        timeout-minutes: 35
         run: bash Tests/shots.sh
       - name: Carica schermate
         if: always()

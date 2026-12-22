@@ -20,7 +20,7 @@ shoot() { # dispositivo nome aspetto
 }
 xcrun simctl boot $P; xcrun simctl bootstatus $P -b; xcrun simctl install $P $APP
 xcrun simctl launch $P $B -demo -shot home; sleep 12
-for s in home detail code present barcode edit share settings empty lock; do shoot $P $s dark iphone; done
+for s in home detail code barcode present edit share settings empty lock; do shoot $P $s dark iphone; done
 for s in home detail edit settings; do shoot $P $s light iphone; done
 xcrun simctl terminate $P $B; xcrun simctl ui $P appearance dark
 xcrun simctl io $P recordVideo --codec h264 --force /tmp/shots/tour.mp4 & V=$!

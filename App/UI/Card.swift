@@ -55,8 +55,10 @@ struct Rosette: Shape {
             let t = Double(k) / 12, base = R * (0.22 + 0.66 * t), amp = 0.13 + 0.05 * sin(t * .pi)
             for i in 0...240 {
                 let a = Double(i) / 240 * 2 * .pi
-                let rad = base * (1 + amp * cos(petals * a + t * 2.6) * cos(inner * a - t * 1.7) )
-                let pt = CGPoint(x: r.midX + rad * cos(a), y: r.midY + rad * sin(a))
+                let w1: Double = cos(petals * a + t * 2.6)
+                let w2: Double = cos(inner * a - t * 1.7)
+                let rad: Double = base * (1.0 + amp * w1 * w2)
+                let pt = CGPoint(x: Double(r.midX) + rad * cos(a), y: Double(r.midY) + rad * sin(a))
                 i == 0 ? p.move(to: pt) : p.addLine(to: pt)
             }
         }
@@ -74,7 +76,9 @@ struct Waves: Shape {
             let y0 = Double(l) / 33 * (r.height + 60) - 30
             var x = 0.0
             while x <= r.width + 8 {
-                let y = y0 + 11 * sin(x * f + Double(l) * 0.17 + ph) + 5 * sin(x * f * 2.7 - Double(l) * 0.23)
+                let a1: Double = x * f + Double(l) * 0.17 + ph
+                let a2: Double = x * f * 2.7 - Double(l) * 0.23
+                let y: Double = y0 + 11.0 * sin(a1) + 5.0 * sin(a2)
                 x == 0 ? p.move(to: CGPoint(x: x, y: y)) : p.addLine(to: CGPoint(x: x, y: y))
                 x += 8
             }

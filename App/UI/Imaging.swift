@@ -74,10 +74,16 @@ enum Imaging {
             let r = VNDetectDocumentSegmentationRequest()
             try? VNImageRequestHandler(cgImage: cg).perform([r])
             guard let o = r.results?.first, o.confidence > 0.7 else { return nil }
-            let q = [o.topLeft, o.topRight, o.bottomRight, o.bottomLeft].map { CGPoint(x: $0.x, y: 1 - $0.y) }
-            var area = 0.0
-            for i in 0..<4 { let a = q[i], b = q[(i + 1) % 4]; area += a.x * b.y - b.x * a.y }
-            return (0.08...0.96).contains(abs(area) / 2) ? q : nil
+            let corners: [CGPoint] = [o.topLeft, o.topRight, o.bottomRight, o.bottomLeft]
+            let q: Quad = corners.map { (c: CGPoint) -> CGPoint in CGPoint(x: c.x, y: 1 - c.y) }
+            var area: CGFloat = 0
+            for i in 0..<4 {
+                let a: CGPoint = q[i], b: CGPoint = q[(i + 1) % 4]
+                area += a.x * b.y
+                area -= b.x * a.y
+            }
+            let half: CGFloat = abs(area) / 2
+            return half > 0.08 && half < 0.96 ? q : nil
         }.value
     }
 
