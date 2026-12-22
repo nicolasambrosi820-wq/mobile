@@ -118,11 +118,13 @@ struct HomeView: View {
     private func panel(_ doc: Doc, w: CGFloat, h: CGFloat) -> some View {
         let enter: AnyTransition = .opacity.combined(with: .offset(y: 60)).animation(.smooth(duration: 0.42).delay(0.12))
         let leave: AnyTransition = .opacity.animation(.easeOut(duration: 0.14))
+        let pulled = Double(max(CGFloat(0), drag))
+        let fade: Double = 1.0 - min(1.0, pulled / 160.0)
         return DetailPanel(doc: doc, side: $side)
             .frame(width: w)
             .padding(.top, h + 26)
             .offset(y: drag)
-            .opacity(1 - min(1, max(0, drag) / 160))
+            .opacity(fade)
             .transition(.asymmetric(insertion: enter, removal: leave))
     }
 
@@ -161,7 +163,8 @@ struct HomeView: View {
         let angle: Double = mine && !doc.sides.isEmpty ? 180 * Double(side + 1) : 0
         let lift: Animation = calm ? .smooth(duration: 0.2) : .spring(response: 0.62, dampingFraction: 0.84)
         let flip: Animation = calm ? .smooth(duration: 0.2) : .spring(response: 0.55, dampingFraction: 0.82)
-        let shrink: CGFloat = mine ? 1 - min(0.08, max(0, drag) / 2400) : 1
+        let pulled = Double(max(CGFloat(0), drag))
+        let shrink: Double = mine ? 1.0 - min(0.08, pulled / 2400.0) : 1.0
         return FlipCard(doc: doc, angle: angle)
             .animation(lift, value: mine)
             .animation(flip, value: side)
