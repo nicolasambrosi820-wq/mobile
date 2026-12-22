@@ -123,8 +123,18 @@ int polish_card(uint8_t *px, int w, int h) {
         if (hi > top * 0.8f && (hi - lo) < hi * 0.3f) { paper++; for (int k = 0; k < 3; k++) hist[k][(int)c[k][i]]++; }
     }
     float gain[3] = {1, 1, 1};
+    int white_ok = 1;
     if (paper > n / 40) {
-        for (int k = 0; k < 3; k++) { int m = 0, v = 0; while (v < 255 && (m += hist[k][v]) < paper / 2) v++; gain[k] = cl(249.f / fmaxf(v, 1), 0.9f, 1.9f); }
+        float mid[3];
+        for (int k = 0; k < 3; k++) { int m = 0, v = 0; while (v < 255 && (m += hist[k][v]) < paper / 2) v++; mid[k] = fmaxf(v, 1); }
+        /* Una lampada ingiallisce il bianco. Se invece la zona chiara è azzurra, verde o rosa è il colore della tessera: resta com'è. */
+        float spread = fmaxf(mid[0], fmaxf(mid[1], mid[2])) - fminf(mid[0], fminf(mid[1], mid[2]));
+        white_ok = spread < 9 || (mid[0] >= mid[1] - 3 && mid[1] >= mid[2] - 3 && (mid[0] - mid[1]) < (mid[1] - mid[2]) * 1.6f + 6);
+        for (int k = 0; k < 3; k++) gain[k] = white_ok ? cl(249.f / mid[k], 0.9f, 1.9f) : cl(236.f / fmaxf(mid[0], fmaxf(mid[1], mid[2])), 1.f, 1.35f);
+        /* Una tessera grigia non deve diventare bianca: la luce sale al massimo di un quarto. */
+        float least = fminf(gain[0], fminf(gain[1], gain[2]));
+        if (least > 1.25f) for (int k = 0; k < 3; k++) gain[k] *= 1.25f / least;
+        if (mid[0] * gain[0] < 235) white_ok = 0;
     } else {
         float g = cl(240.f / fmaxf(top, 1), 1.f, 1.35f);
         gain[0] = gain[1] = gain[2] = g;
@@ -220,6 +230,7 @@ int polish_card(uint8_t *px, int w, int h) {
         float g = 0.3f * c[0][i] + 0.59f * c[1][i] + 0.11f * c[2][i];
         float hi = fmaxf(c[0][i], fmaxf(c[1][i], c[2][i])), lo = fminf(c[0][i], fminf(c[1][i], c[2][i]));
         float white = cl((lo - 205) / 30, 0, 1) * cl(1 - (hi - lo - 10) / 22, 0, 1);
+        if (!white_ok) white = 0;
         for (int k = 0; k < 3; k++) {
             float v = g + (c[k][i] - g) * 1.08f;
             v = 255 * (0.82f * (v / 255) + 0.18f * (v / 255) * (v / 255) * (3 - 2 * v / 255));
