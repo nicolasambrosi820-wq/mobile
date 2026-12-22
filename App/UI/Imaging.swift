@@ -23,7 +23,7 @@ struct CodeView: View {
 enum CodeImage {
     static func make(_ code: Code) -> UIImage? {
         if let m = BarcodeEncoder.modules(for: code) {
-            let quiet = 10, fmt = UIGraphicsImageRendererFormat()
+            let quiet = 11, fmt = UIGraphicsImageRendererFormat()
             fmt.scale = 1
             return UIGraphicsImageRenderer(size: CGSize(width: m.count + quiet * 2, height: 1), format: fmt).image { c in
                 UIColor.white.setFill(); c.fill(CGRect(x: 0, y: 0, width: m.count + quiet * 2, height: 1))
@@ -35,7 +35,7 @@ enum CodeImage {
         let out: CIImage?
         switch code.symbology {
         case .qr: let f = CIFilter.qrCodeGenerator(); f.message = data; f.correctionLevel = "M"; out = f.outputImage
-        case .code128: let f = CIFilter.code128BarcodeGenerator(); f.message = data; f.quietSpace = 10; f.barcodeHeight = 1; out = f.outputImage
+        case .code128: let f = CIFilter.code128BarcodeGenerator(); f.message = data; f.quietSpace = 0; f.barcodeHeight = 32; out = f.outputImage
         case .pdf417: let f = CIFilter.pdf417BarcodeGenerator(); f.message = data; out = f.outputImage
         case .aztec: let f = CIFilter.aztecCodeGenerator(); f.message = data; out = f.outputImage
         default: out = nil
@@ -193,7 +193,7 @@ enum Imaging {
                 if b.width * CGFloat(cg.width) > b.height * CGFloat(cg.height) { out.trust += c.confidence * Float(c.string.count) }
             }
             for o in b.results ?? [] {
-                if let v = o.payloadStringValue { out.codes.append(Code(value: v, symbology: Symbology(o.symbology))) }
+                if let v = o.payloadStringValue { out.codes.append(Code(value: v, symbology: Symbology(o.symbology), gs1: o.isGS1DataCarrier ? true : nil)) }
             }
             return out
         }.value

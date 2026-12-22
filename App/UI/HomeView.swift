@@ -109,6 +109,12 @@ struct HomeView: View {
             ZStack(alignment: .top) {
                 Backdrop()
                 pile(full, geo.safeAreaInsets)
+                // Sotto l'orario le carte sfumano, non si scontrano con le icone.
+                LinearGradient(stops: [.init(color: Color(hex: 0x050507), location: 0.55), .init(color: Color(hex: 0x050507).opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: geo.safeAreaInsets.top + 14)
+                    .opacity(selected == nil && front == nil ? 1 : 0)
+                    .animation(.easeOut(duration: 0.15), value: selected)
+                    .allowsHitTesting(false)
                 if !pocketGone, selected == nil, !store.docs.isEmpty { pocket.offset(y: full.height / 2 - 48) }
                 if store.loaded, store.docs.isEmpty { empty.frame(width: full.width, height: full.height) }
                 if selected == nil {
@@ -140,7 +146,9 @@ struct HomeView: View {
         let w: CGFloat = min(screen.width - 28, 480)
         let h: CGFloat = CardMetrics.closed
         let base: CGFloat = insets.top + 92
-        let step: CGFloat = docs.count <= 2 ? h + 44 : 108
+        let room: CGFloat = screen.height - base - h - max(12, insets.bottom) - 78
+        // Se ci stanno, le carte si avvicinano quel tanto che basta per vederle tutte senza scorrere.
+        let step: CGFloat = docs.count <= 2 ? h + 44 : min(108, max(70, room / CGFloat(docs.count - 1)))
         let tall: CGFloat = base + (docs.isEmpty ? 0 : CGFloat(docs.count - 1) * step + h) + 130
         return ScrollView {
             ZStack(alignment: .top) {
@@ -160,8 +168,7 @@ struct HomeView: View {
                     let spot: CGFloat = inPocket ? scroll.y + (screen.height - h) / 2
                         : held ? base + CGFloat(liftFrom) * step + liftY
                         : mine ? scroll.y + (drag > 0 ? drag * 0.7 : drag / 6) : rest
-                    card(doc, mine: mine, step: step, screen: screen, insets: insets)
-                        .frame(width: mine ? screen.width : w, height: mine ? screen.height : doc.hero == .skin ? w / CardMetrics.ratio : h)
+                    card(doc, mine: mine, step: step, closed: CGSize(width: w, height: doc.hero == .skin ? w / CardMetrics.ratio : h), screen: screen, insets: insets)
                         .scaleEffect(inPocket ? 0.2 : held ? 1.03 : mine ? 1 - min(0.12, max(0, drag) / 1600) : 1)
                         .offset(y: spot)
                         .animation(held ? nil : .spring(response: 0.36, dampingFraction: 0.8), value: i)
@@ -183,8 +190,8 @@ struct HomeView: View {
         }
     }
 
-    private func card(_ doc: Doc, mine: Bool, step: CGFloat, screen: CGSize, insets: EdgeInsets) -> some View {
-        PassView(doc: doc, open: mine, screen: screen, insets: insets, side: mine ? side : 0, glass: glass,
+    private func card(_ doc: Doc, mine: Bool, step: CGFloat, closed: CGSize, screen: CGSize, insets: EdgeInsets) -> some View {
+        PassView(doc: doc, open: mine, progress: mine ? 1 : 0, closed: closed, screen: screen, insets: insets, side: mine || front == doc.id ? side : 0, glass: glass,
                  pick: { i in withAnimation(.spring(response: 0.48, dampingFraction: 0.84)) { side = i } },
                  close: { close() },
                  show: { if !doc.sides.isEmpty { cover = .present(doc, doc.presentIndex(side)) } },

@@ -102,7 +102,7 @@ enum Demo {
             var v1 = Store.peek(); v1[0].photoTint = nil; v1[0].portrait = nil; v1[0].look = nil
             check(store.testReload(v1) && store.docs[0].photoTint == nil, "archivio 1.0 aperto")
             await store.upgrade()
-            check(Store.peek()[0].look == 3 && Store.peek()[0].photoTint?.count == 2 && Store.peek()[0].name == "Cambiata", "archivio 1.0 aggiornato")
+            check(Store.peek()[0].look == 4 && Store.peek()[0].photoTint?.count == 2 && Store.peek()[0].name == "Cambiata", "archivio 1.0 aggiornato")
             var ids = store.docs.map(\.id); ids.reverse(); store.reorder(ids)
             check(Store.peek().map(\.id) == ids, "ordine salvato")
             check(Photocopy.pdf([img, img], note: "Prova").count > 1000, "pdf")

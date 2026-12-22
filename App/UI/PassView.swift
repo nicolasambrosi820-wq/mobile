@@ -15,9 +15,12 @@ private struct OpenTop: Shape {
 }
 
 /// Una carta: chiusa sta nella pila, aperta riempie lo schermo. È sempre la stessa vista, così il passaggio è continuo.
-struct PassView: View {
+struct PassView: View, Animatable {
     let doc: Doc
     let open: Bool
+    /// 0 = chiusa nella pila, 1 = a tutto schermo. Durante il passaggio ogni pezzo segue questo numero.
+    var progress: CGFloat
+    let closed: CGSize
     let screen: CGSize
     let insets: EdgeInsets
     let side: Int
@@ -28,6 +31,11 @@ struct PassView: View {
     let share: () -> Void
     let edit: () -> Void
 
+    nonisolated var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
     @Environment(Store.self) private var store
     @Namespace private var chip
     @State private var low: CGFloat = 330
@@ -35,33 +43,52 @@ struct PassView: View {
 
     private var tint: Tint { doc.palette }
     private var column: CGFloat { min(screen.width, 520) }
-    private var digital: Bool { !open || side == 0 }
+    private var digital: Bool { side == 0 }
+    private func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * progress }
+    /// Da 0 a 1 mentre progress passa da "a" a "b".
+    private func ramp(_ a: CGFloat, _ b: CGFloat) -> Double {
+        let t: CGFloat = min(1, max(0, (progress - a) / (b - a)))
+        return Double(t * t * (3 - 2 * t))
+    }
 
     var body: some View {
-        GeometryReader { g in
-            let w = g.size.width, h = g.size.height
-            ZStack(alignment: .topLeading) {
-                Glow(tint: tint)
-                    .overlay { if !open { edge } }
-                    .clipShape(.rect(cornerRadius: open ? 0 : skin != nil ? w * 0.037 : 32, style: .continuous))
-                    .shadow(color: .black.opacity(open ? 0 : 0.42), radius: 22, y: -8)
-                art(w, h)
-                    .clipShape(OpenTop(radius: open ? 0 : 32, rise: 120))
-                if open {
-                    LinearGradient(colors: [tint.dark.opacity(0), tint.dark.opacity(0.85)], startPoint: .top, endPoint: .bottom)
-                        .frame(height: low + insets.bottom + 40)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
-                    heroes(w, h).transition(.scale(scale: 0.86).combined(with: .opacity))
-                    chrome(w).transition(.opacity)
-                } else if skin == nil {
-                    closedText.transition(.opacity)
-                }
-            }
+        let w: CGFloat = mix(closed.width, screen.width), h: CGFloat = mix(closed.height, screen.height)
+        let round: CGFloat = max(0, mix(skin != nil ? closed.width * 0.037 : 32, 0))
+        ZStack(alignment: .topLeading) {
+            Glow(tint: tint)
+                .overlay { edge.opacity(1 - ramp(0, 0.4)) }
+                .clipShape(.rect(cornerRadius: round, style: .continuous))
+                .shadow(color: .black.opacity(0.42 * (1 - ramp(0.5, 1))), radius: 22, y: -8)
+                .opacity(skin == nil ? 1 : ramp(0, 0.3))
+            art(w, h).clipShape(OpenTop(radius: round, rise: 120))
+            if open || progress > 0.01 { inside(w, h, round: round) }
+            if skin == nil { closedText.frame(width: closed.width, height: max(1, h)).opacity(1 - ramp(0.02, 0.24)).allowsHitTesting(false) }
         }
+        .frame(width: max(1, w), height: max(1, h), alignment: .topLeading)
         .foregroundStyle(.white)
         .sensoryFeedback(.success, trigger: copied) { $1 != nil }
+    }
+
+    /// Quello che si vede solo da aperta. Ha sempre la misura dello schermo ed è tagliato dalla carta: non può uscire.
+    private func inside(_ w: CGFloat, _ h: CGFloat, round: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            LinearGradient(colors: [tint.dark.opacity(0), tint.dark.opacity(0.85)], startPoint: .top, endPoint: .bottom)
+                .frame(height: low + insets.bottom + 40)
+                .frame(height: screen.height, alignment: .bottom)
+                .allowsHitTesting(false)
+                .opacity(ramp(0.3, 0.8))
+            heroes(screen.width, screen.height)
+                .scaleEffect(0.9 + 0.1 * min(1, progress))
+                .opacity(ramp(0.45, 0.9))
+            chrome(screen.width)
+                .opacity(ramp(0.5, 0.95))
+                .offset(y: (1 - min(1, progress)) * 30)
+        }
+        .frame(width: screen.width, height: screen.height)
+        .offset(x: (w - screen.width) / 2)
+        .frame(width: max(1, w), height: max(1, h), alignment: .topLeading)
+        .clipShape(.rect(cornerRadius: round, style: .continuous))
+        .allowsHitTesting(open)
     }
 
     private var edge: some View {
@@ -89,43 +116,48 @@ struct PassView: View {
     }
 
     @ViewBuilder private func art(_ w: CGFloat, _ h: CGFloat) -> some View {
-        let ph: CGFloat = open ? min(312, max(200, floor(h) - insets.top - 120)) : 228
-        let bottom: CGFloat = open ? floor(h) + 56 : h
-        let isDays = doc.hero == .days
+        let full: CGFloat = screen.height
+        let tall: CGFloat = min(312, max(200, floor(full) - insets.top - 120))
+        let ph: CGFloat = mix(228, tall)
+        let bottom: CGFloat = mix(closed.height, floor(full) + 56)
+        let isDays = doc.hero == .days, isPerson = doc.hero == .person
         ZStack(alignment: .topLeading) {
-            if !doc.ghost.isEmpty {
+            if !doc.ghost.isEmpty, isPerson || cutout == nil {
                 Text(doc.ghost)
                     .font(.system(size: isDays ? 190 : 116, weight: .heavy)).tracking(isDays ? -10 : -6)
                     .lineLimit(1).minimumScaleFactor(0.3)
                     .foregroundStyle(LinearGradient(colors: [.white, .white.opacity(0.5)], startPoint: .top, endPoint: .bottom))
                     .frame(width: column - 28)
-                    .opacity(open ? (digital && doc.hero == .person ? 1 : 0) : 0.15)
-                    .parallax(open ? 10 : 5)
-                    .position(x: open || !isDays ? w / 2 : w - 110, y: open ? bottom - ph - 18 : isDays ? 78 : 112)
+                    .opacity(isPerson ? 0.15 + 0.85 * ramp(0.15, 0.85) : 0.15 * (1 - ramp(0, 0.4)))
+                    .opacity(digital ? 1 : 0)
+                    .parallax(mix(5, 10))
+                    .position(x: isDays ? mix(closed.width - 110, w / 2) : w / 2, y: mix(isDays ? 78 : 112, floor(full) + 38 - tall))
             }
             if let img = skin {
                 // La stessa carta: chiusa riempie il suo posto, aperta sale in alto.
-                let sw: CGFloat = open ? min(w, column) - 44 : w
+                let sw: CGFloat = mix(closed.width, min(screen.width, column) - 44)
                 let sh: CGFloat = sw / CardMetrics.ratio
-                let y: CGFloat = open ? skinTop(h) + sh / 2 : h / 2
+                let openY: CGFloat = skinTop(full) + (column - 44) / CardMetrics.ratio / 2
                 Image(uiImage: img).resizable().frame(width: sw, height: sh)
                     .clipShape(.rect(cornerRadius: sw * 0.037, style: .continuous))
-                    .shadow(color: .black.opacity(open ? 0.45 : 0), radius: 26, y: 18)
-                    .parallax(open ? 16 : 0)
-                    .position(x: w / 2, y: y)
+                    .shadow(color: .black.opacity(0.42), radius: 24, y: mix(-8, 18))
+                    .parallax(mix(0, 16))
+                    .position(x: w / 2, y: mix(closed.height / 2, openY))
                     .opacity(digital ? 1 : 0)
                     .scaleEffect(digital ? 1 : 0.9)
             }
             if let img = cutout {
                 let pw: CGFloat = ph * img.size.width / max(1, img.size.height)
                 Image(uiImage: img).resizable().frame(width: pw, height: ph)
-                    .shadow(color: tint.dark.opacity(0.65), radius: 20, x: open ? 0 : -8, y: 10)
-                    .parallax(open ? 26 : 9)
-                    .position(x: open ? w / 2 : w - pw / 2 + 6, y: bottom - ph / 2 + 3)
-                    .opacity(open && (side != 0 || doc.hero != .person) ? 0 : 1)
-                    .scaleEffect(open && side != 0 ? 0.92 : 1)
+                    .shadow(color: tint.dark.opacity(0.65), radius: 20, x: mix(-8, 0), y: 10)
+                    .parallax(mix(9, 26))
+                    .position(x: mix(closed.width - pw / 2 + 6, w / 2), y: bottom - ph / 2 + 3)
+                    .opacity(isPerson ? 1 : 1 - ramp(0.02, 0.3))
+                    .opacity(digital ? 1 : 0)
+                    .scaleEffect(digital ? 1 : 0.92)
             }
         }
+        .frame(width: max(1, w), height: max(1, h), alignment: .topLeading)
         .animation(.spring(response: 0.45, dampingFraction: 0.86), value: side)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -156,6 +188,7 @@ struct PassView: View {
         if case .word = doc.hero { return doc.maskedNumber }
         if let r = doc.route, !r.isEmpty, doc.hero == .days { return r }
         if !doc.holder.isEmpty { return doc.holder.split(separator: " ", maxSplits: 1).joined(separator: "\n") }
+        if doc.hero == .days, cutout != nil, let n = note { return n.replacingOccurrences(of: " ", with: "\n") }
         return ""
     }
 
@@ -188,7 +221,7 @@ struct PassView: View {
                         let sh: CGFloat = (column - 44) / CardMetrics.ratio
                         slab(c, height: codeHeight(h)).onTapGesture(perform: show)
                             .position(x: column / 2, y: skinTop(h) + sh + 22 + codeHeight(h) / 2 - top)
-                            .transition(.offset(y: 60).combined(with: .opacity))
+                            .transition(.offset(y: 40).combined(with: .opacity))
                     } else { Color.clear.allowsHitTesting(false) }
                 case .days: DaysRing(doc: doc).frame(maxWidth: 302, maxHeight: 302).parallax(18).transition(.scale(scale: 0.8).combined(with: .opacity))
                 case .code: if let c = doc.barcode { slab(c).onTapGesture(perform: show).transition(.scale(scale: 0.86).combined(with: .opacity)) }
@@ -240,7 +273,7 @@ struct PassView: View {
                 }
             }
             .padding(.horizontal, 14)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { v in withAnimation(.smooth(duration: 0.25)) { low = v } }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { low = $0 }
             .padding(.bottom, insets.bottom + 8)
         }
         .frame(width: column)

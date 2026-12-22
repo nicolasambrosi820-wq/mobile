@@ -98,13 +98,13 @@ import UserNotifications
         // Viso, colori e carta si ricalcolano solo se è cambiata la prima foto o il tipo.
         if let first = draft.pages.first {
             let before = docs.first { $0.id == doc.id }
-            if first.file == nil || doc.look != 3 || before?.kind != doc.kind || before?.pages.first != first.file {
+            if first.file == nil || (doc.look ?? 0) < 3 || before?.kind != doc.kind || before?.pages.first != first.file {
                 let d = await Imaging.derive(first.plain ?? first.image, kind: doc.kind)
                 doc.photoTint = d.tint
                 doc.portrait = nil; doc.skin = nil
                 if let p = d.portrait { doc.portrait = try write(p, cutout: true) }
                 if let s = d.skin { doc.skin = try write(s) }
-                doc.look = 3
+                doc.look = 4
             }
         } else { doc.photoTint = nil; doc.portrait = nil; doc.skin = nil }
         doc.title = doc.title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -135,22 +135,41 @@ import UserNotifications
         try? commit(new)
     }
 
+    /// Rilegge i codici già salvati: la 2.1 non sapeva se erano GS1.
+    private func recheckCodes() async {
+        for doc in docs where doc.look == 3 {
+            var code = doc.code
+            if let old = code, old.symbology == .code128 {
+                for f in doc.pages {
+                    guard let img = image(f) else { continue }
+                    if let c = await Imaging.read(img).codes.first(where: { $0.value == old.value }) { code = c; break }
+                }
+            }
+            guard let i = docs.firstIndex(where: { $0.id == doc.id }), docs[i].look == 3 else { continue }
+            var new = docs
+            if new[i].code == doc.code { new[i].code = code }
+            new[i].look = 4
+            try? commit(new)
+        }
+    }
+
     /// I documenti salvati con versioni vecchie non hanno il viso scontornato: lo aggiungiamo adesso, senza toccare le foto.
     func upgrade() async {
         guard loaded, !Demo.on else { return }
-        for doc in docs where doc.look != 3 && !doc.pages.isEmpty {
+        await recheckCodes()
+        for doc in docs where (doc.look ?? 0) < 3 && !doc.pages.isEmpty {
             guard let img = image(doc.pages[0]) else { continue }
             let d = await Imaging.derive(img, kind: doc.kind)
-            guard let i = docs.firstIndex(where: { $0.id == doc.id }), docs[i].look != 3,
+            guard let i = docs.firstIndex(where: { $0.id == doc.id }), (docs[i].look ?? 0) < 3,
                   docs[i].pages.first == doc.pages[0] else { continue }
             var new = docs
             new[i].photoTint = d.tint
             let old = new[i].files
             new[i].portrait = d.portrait.flatMap { try? write($0, cutout: true) }
             new[i].skin = d.skin.flatMap { try? write($0) }
-            new[i].look = 3
+            new[i].look = 4
             withAnimation(.smooth(duration: 0.6)) { try? commit(new) }
-            if let now = docs.first(where: { $0.id == doc.id }), now.look == 3 { erase(Set(old).subtracting(now.files)) }
+            if let now = docs.first(where: { $0.id == doc.id }), now.look == 4 { erase(Set(old).subtracting(now.files)) }
         }
     }
 

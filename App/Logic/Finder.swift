@@ -23,6 +23,19 @@ enum Finder {
         return max(w, h) / min(w, h)
     }
 
+    /// Una tessera fotografata resta quasi un rettangolo: angoli troppo storti o strisce lunghe sono errori.
+    private static func sane(_ q: Quad, _ size: CGSize) -> Bool {
+        guard ratio(q, size) < 1.9 else { return false }
+        for i in 0..<4 {
+            let p: CGPoint = q[i], a: CGPoint = q[(i + 3) % 4], b: CGPoint = q[(i + 1) % 4]
+            let ux: CGFloat = (a.x - p.x) * size.width, uy: CGFloat = (a.y - p.y) * size.height
+            let vx: CGFloat = (b.x - p.x) * size.width, vy: CGFloat = (b.y - p.y) * size.height
+            let len: CGFloat = (ux * ux + uy * uy).squareRoot() * (vx * vx + vy * vy).squareRoot()
+            guard len > 1, abs(ux * vx + uy * vy) / len < 0.34 else { return false }  // tra 70 e 110 gradi
+        }
+        return true
+    }
+
     private static func area(_ q: Quad) -> CGFloat {
         var sum: CGFloat = 0
         for i in 0..<4 {
@@ -61,7 +74,7 @@ enum Finder {
             var top: CGFloat = 0
             for (q, trust) in found {
                 let a = area(q)
-                guard a > 0.08, a < 0.985 else { continue }
+                guard a > 0.08, a < 0.985, sane(q, size) else { continue }
                 let off: CGFloat = abs(ratio(q, size) / cardRatio - 1)
                 let card: CGFloat = off < 0.12 ? 1 : 0
                 let score: CGFloat = card + trust + a

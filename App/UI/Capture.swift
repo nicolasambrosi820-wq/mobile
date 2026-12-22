@@ -72,7 +72,7 @@ struct CodeScanner: View {
                     guard let v = b.payloadStringValue, !v.isEmpty else { continue }
                     fired = true
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    done(Code(value: v, symbology: Symbology(b.observation.symbology)))
+                    done(Code(value: v, symbology: Symbology(b.observation.symbology), gs1: b.observation.isGS1DataCarrier ? true : nil))
                     return
                 }
             }

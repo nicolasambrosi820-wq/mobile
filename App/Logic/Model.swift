@@ -62,6 +62,8 @@ enum Symbology: String, Codable, CaseIterable {
 struct Code: Codable, Equatable, Hashable {
     var value: String
     var symbology: Symbology
+    /// Code 128 di tipo GS1: comincia con un segnale speciale che la cassa si aspetta.
+    var gs1: Bool?
 }
 
 struct Doc: Identifiable, Codable, Equatable {

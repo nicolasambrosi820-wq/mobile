@@ -86,6 +86,8 @@ enum TextParser {
         else if flat.contains("ABBONAMENT") || flat.contains("AZIENDA TRASPORTI") || flat.contains("MOVER")
                     || !matches("(?<![A-Z])ATV(?![A-Z])", in: flat).isEmpty { out.kind = .transit }
 
+        else if flat.contains("EDU.IT") || flat.contains("ISTITUTO") || flat.contains("STUDENTE") || flat.contains("BADGE") { out.kind = .membership }
+
         switch out.kind {
         case .health: out.number = compact.flatMap { matches("(?<![0-9])80380[0-9]{15}(?![0-9])", in: $0) }.first ?? ""
         case .identity: out.number = compact.flatMap { matches("(?<![A-Z0-9])[A-Z]{2}[0-9]{5}[A-Z]{2}(?![A-Z0-9])", in: $0) }.first ?? ""

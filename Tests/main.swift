@@ -24,11 +24,18 @@ for c in [Code(value: "RSSMRA85T10A562S", symbology: .code39), Code(value: "ABCD
           Code(value: "NOPQRSTUVWXYZ4567", symbology: .code39), Code(value: "89-. $/+%", symbology: .code39),
           Code(value: "8001234567899", symbology: .ean13), Code(value: "4006381333931", symbology: .ean13),
           Code(value: "9780201379624", symbology: .ean13), Code(value: "96385074", symbology: .ean8),
-          Code(value: "1234567890", symbology: .itf)] {
+          Code(value: "ESEMPIO-0001", symbology: .code128), Code(value: "0108032272024288216076124611748239", symbology: .code128),
+          Code(value: "AB1234567", symbology: .code128), Code(value: "1234567890", symbology: .itf)] {
     if c.symbology == .ean13, BarcodeEncoder.ean13(c.value) == nil { print("skip checksum", c.value); continue }
     let got = read(c)
     check(got.contains(c.value), "\(c.symbology) \(c.value) -> \(got)")
 }
+do {
+    let r = VNDetectBarcodesRequest()
+    try VNImageRequestHandler(cgImage: image(BarcodeEncoder.code128("0108032272024288216076124611748239", gs1: true)!)).perform([r])
+    let o = r.results?.first
+    check(o?.isGS1DataCarrier == true, "codice GS1 -> \(o?.payloadStringValue ?? "-")")
+} catch { check(false, "codice GS1 \(error)") }
 check(TaxCode.isValid("RSSMRA85T10A562S"), "CF valido")
 check(!TaxCode.isValid("RSSMRA85T10A562T"), "CF non valido")
 
@@ -51,6 +58,8 @@ check(day(bus3.validFrom) == "2026-09-01" && day(bus3.expiry) == "2027-08-31", "
 // Un archivio salvato dalla 1.0 deve aprirsi ancora.
 let old = #"[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","kind":"identity","title":"","holder":"Mario Rossi","number":"CA00000AA","taxCode":"","pages":["a.jpg"],"notes":""}]"#
 check((try? JSONDecoder().decode([Doc].self, from: Data(old.utf8)))?.first?.holder == "Mario Rossi", "archivio della versione 1.0")
+let scuola = TextParser.parse(["MARCONI", "ELETTRONICA", "INFORMATICA", "www.esempioverona.edu.it"], now: now)
+check(scuola.kind == .membership, "tessera della scuola")
 var fid = Doc(kind: .loyalty, code: Code(value: "0401006630442", symbology: .ean13), pages: ["a.jpg", "b.jpg"], skin: "s.jpg")
 check(fid.hero == .skin && fid.backs == [.photo("b.jpg")] && fid.faceName(0) == "Carta" && fid.faceName(1) == "Retro" && fid.presentIndex(0) == 2 && fid.presentIndex(1) == 1, "tessera con la foto")
 fid.drawn = true
