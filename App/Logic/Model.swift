@@ -1,0 +1,106 @@
+import Foundation
+
+enum Kind: String, Codable, CaseIterable, Identifiable {
+    case identity, health, license, passport, payment, loyalty, transit, membership, other
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .identity: "Carta d'identità"
+        case .health: "Tessera sanitaria"
+        case .license: "Patente"
+        case .passport: "Passaporto"
+        case .payment: "Carta di pagamento"
+        case .loyalty: "Carta fedeltà"
+        case .transit: "Abbonamento"
+        case .membership: "Tessera"
+        case .other: "Documento"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .identity: "person.text.rectangle"
+        case .health: "cross.case"
+        case .license: "car"
+        case .passport: "globe.europe.africa"
+        case .payment: "creditcard"
+        case .loyalty: "cart"
+        case .transit: "tram"
+        case .membership: "person.crop.square"
+        case .other: "doc.text"
+        }
+    }
+
+    var tint: Int { Kind.allCases.firstIndex(of: self)! }
+    var usesTaxCode: Bool { self == .identity || self == .health }
+}
+
+enum Symbology: String, Codable, CaseIterable {
+    case qr, code128, code39, ean13, ean8, itf, pdf417, aztec, other
+    var is2D: Bool { self == .qr || self == .pdf417 || self == .aztec }
+    var name: String {
+        switch self {
+        case .qr: "QR"
+        case .code128: "Code 128"
+        case .code39: "Code 39"
+        case .ean13: "EAN-13"
+        case .ean8: "EAN-8"
+        case .itf: "ITF"
+        case .pdf417: "PDF417"
+        case .aztec: "Aztec"
+        case .other: "Altro"
+        }
+    }
+}
+
+struct Code: Codable, Equatable, Hashable {
+    var value: String
+    var symbology: Symbology
+}
+
+struct Doc: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var kind: Kind = .other
+    var title = ""
+    var holder = ""
+    var number = ""
+    var taxCode = ""
+    var expiry: Date?
+    var code: Code?
+    var pages: [String] = []
+    var tint: Int?
+    var notes = ""
+
+    var name: String { title.isEmpty ? kind.title : title }
+
+    /// La tessera sanitaria porta il codice fiscale in Code 39: lo ricaviamo da soli.
+    var barcode: Code? {
+        if let code, !code.value.isEmpty { return code }
+        if kind == .health, TaxCode.isValid(taxCode) { return Code(value: taxCode, symbology: .code39) }
+        return nil
+    }
+
+    var maskedNumber: String {
+        guard kind == .payment else { return number }
+        let digits = number.filter(\.isNumber)
+        return digits.count > 4 ? "•••• " + digits.suffix(4) : number
+    }
+
+    var daysLeft: Int? {
+        guard let expiry else { return nil }
+        let cal = Calendar.current
+        return cal.dateComponents([.day], from: cal.startOfDay(for: .now), to: cal.startOfDay(for: expiry)).day
+    }
+
+    var expiryText: String? {
+        guard let d = daysLeft else { return nil }
+        switch d {
+        case ..<0: return "Scaduta"
+        case 0: return "Scade oggi"
+        case 1: return "Scade domani"
+        case 2...60: return "Scade tra \(d) giorni"
+        default: return nil
+        }
+    }
+}

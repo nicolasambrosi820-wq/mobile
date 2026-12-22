@@ -1,0 +1,41 @@
+name: Tasca
+on:
+  push:
+    branches: [tasca]
+permissions:
+  contents: write
+concurrency:
+  group: tasca-build
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test logica
+        run: swiftc -O App/Logic/*.swift Tests/main.swift -o /tmp/t && /tmp/t
+      - name: Progetto
+        run: |
+          which xcodegen || brew install xcodegen
+          xcodegen generate
+          xcodebuild -version
+      - name: IPA
+        run: |
+          set -o pipefail
+          xcodebuild archive -project Tasca.xcodeproj -scheme Tasca -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Tasca.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E "error:" "$RUNNER_TEMP/build.log" | sort -u | sed -E 's#^.*/(App/[^:]+):([0-9]+):([0-9]+): error: (.*)#::error file=\1,line=\2::\4#' | head -40; exit 1; }
+          mkdir -p Payload dist
+          cp -R "$RUNNER_TEMP/Tasca.xcarchive/Products/Applications/Tasca.app" Payload/
+          zip -qry dist/Tasca.ipa Payload
+      - name: Schermate
+        continue-on-error: true
+        timeout-minutes: 20
+        run: bash Tests/shots.sh
+      - name: Pubblica
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release create "tasca-${{ github.run_number }}" dist/* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --title "Tasca 1.0 (${{ github.run_number }})" --notes "IPA non firmata."
