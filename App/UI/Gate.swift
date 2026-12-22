@@ -14,7 +14,7 @@ import SwiftUI
     @ObservationIgnored private var asking = false
     @ObservationIgnored private var shouldAsk = true
 
-    var enabled: Bool { UserDefaults.standard.object(forKey: Self.key) as? Bool ?? true }
+    var enabled: Bool { UserDefaults.standard.object(forKey: Self.key) == nil || UserDefaults.standard.bool(forKey: Self.key) }
 
     func start(_ scene: UIWindowScene) {
         guard window == nil else { return }

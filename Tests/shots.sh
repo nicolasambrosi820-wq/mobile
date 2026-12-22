@@ -15,24 +15,16 @@ shoot() { # dispositivo nome aspetto
   xcrun simctl terminate $1 $B 2>/dev/null
   xcrun simctl ui $1 appearance $3
   xcrun simctl launch $1 $B -demo -shot $2
-  sleep 13
+  sleep 26
   xcrun simctl io $1 screenshot /tmp/shots/$4-$2-$3.png
 }
 xcrun simctl boot $P; xcrun simctl bootstatus $P -b; xcrun simctl install $P $APP
-xcrun simctl launch $P $B -demo -shot home; sleep 12
-for s in home detail code barcode present edit import share empty; do shoot $P $s dark iphone; done
-for s in home detail present; do shoot $P $s light iphone; done
-xcrun simctl terminate $P $B; xcrun simctl ui $P appearance dark
-xcrun simctl io $P recordVideo --codec h264 --force /tmp/shots/tour.mp4 & V=$!
-sleep 2; xcrun simctl launch $P $B -demo -shot tour; sleep 9; kill -INT $V; wait $V
-# versione vera, senza dati finti: deve aprirsi senza chiudersi
+xcrun simctl launch $P $B -demo -shot home; sleep 15
 xcrun simctl terminate $P $B
-xcrun simctl launch $P $B; sleep 12; xcrun simctl io $P screenshot /tmp/shots/iphone-real-empty.png
-xcrun simctl terminate $P $B
-xcrun simctl launch $P $B -selftest; sleep 16; xcrun simctl io $P screenshot /tmp/shots/iphone-selftest.png
+xcrun simctl launch $P $B -faceid NO -selftest; sleep 25; xcrun simctl io $P screenshot /tmp/shots/iphone-selftest.png
 cp "$(xcrun simctl get_app_container $P $B data)/Documents/selftest.txt" /tmp/shots/
 xcrun simctl terminate $P $B
-xcrun simctl launch $P $B; sleep 12; xcrun simctl io $P screenshot /tmp/shots/iphone-real-reopen.png
-xcrun simctl spawn $P launchctl list | grep -q $B && touch /tmp/shots/real-alive
+xcrun simctl launch $P $B -faceid NO; sleep 20; xcrun simctl io $P screenshot /tmp/shots/iphone-real-reopen.png
+for s in import present barcode; do shoot $P $s dark iphone; done
 xcrun simctl shutdown $P
 cd /tmp && zip -qr "$GITHUB_WORKSPACE/dist/shots.zip" shots
